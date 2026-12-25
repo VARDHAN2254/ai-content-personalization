@@ -66,7 +66,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install -e ".[dev]"
+      - run: pip install -r requirements.lock && pip install --no-deps -e .
       - run: ruff check app tests
       - run: mypy app tests
       - run: bandit -r app -c pyproject.toml
@@ -74,7 +74,7 @@ jobs:
       - run: pip-audit
 
   frontend:
-    name: Frontend (typecheck, vitest, build, audit)
+    name: Frontend (lint, typecheck, vitest, build, audit)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -87,6 +87,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

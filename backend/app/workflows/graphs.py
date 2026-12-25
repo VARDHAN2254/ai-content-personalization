@@ -1,9 +1,11 @@
 """Independent LangGraph skeletons for personalization_graph and feedback_graph."""
 
+from collections.abc import Callable
 from typing import Literal, TypedDict
 from uuid import UUID
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 
 from app.agents.schemas import (
     AdaptationOutput,
@@ -64,7 +66,7 @@ def route_after_validation(
     return "fail"
 
 
-def _stub_step(step_name: str):  # type: ignore[no-untyped-def]
+def _stub_step(step_name: str) -> Callable[[PersonalizationState], PersonalizationState]:
     def _node(state: PersonalizationState) -> PersonalizationState:
         return {**state, "workflow_step": step_name}
 
@@ -97,9 +99,13 @@ def _feedback_analyze_node(state: FeedbackState) -> FeedbackState:
     return {**state, "terminal_status": "completed"}
 
 
-def build_personalization_graph():  # type: ignore[no-untyped-def]
+def build_personalization_graph() -> CompiledStateGraph[
+    PersonalizationState, None, PersonalizationState, PersonalizationState
+]:
     """Compile Workflow A skeleton (Mode A & Mode B shared pipeline)."""
-    graph = StateGraph(PersonalizationState)
+    graph: StateGraph[
+        PersonalizationState, None, PersonalizationState, PersonalizationState
+    ] = StateGraph(PersonalizationState)
     graph.add_node("preference_agent", _stub_step("analyzing_preferences"))
     graph.add_node("prepare_baseline", _stub_step("preparing_baseline"))
     graph.add_node("adaptation_agent", _stub_step("adapting"))
@@ -123,9 +129,13 @@ def build_personalization_graph():  # type: ignore[no-untyped-def]
     return graph.compile()
 
 
-def build_feedback_graph():  # type: ignore[no-untyped-def]
+def build_feedback_graph() -> CompiledStateGraph[
+    FeedbackState, None, FeedbackState, FeedbackState
+]:
     """Compile independent Workflow B skeleton (feedback_graph)."""
-    graph = StateGraph(FeedbackState)
+    graph: StateGraph[FeedbackState, None, FeedbackState, FeedbackState] = StateGraph(
+        FeedbackState
+    )
     graph.add_node("feedback_agent", _feedback_analyze_node)
     graph.add_edge(START, "feedback_agent")
     graph.add_edge("feedback_agent", END)
