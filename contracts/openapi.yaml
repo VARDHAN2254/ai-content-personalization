@@ -1,0 +1,1941 @@
+openapi: 3.1.0
+info:
+  title: Multi-Agent AI Content Personalization Engine API
+  version: 0.1.0
+  description: >
+    Minimal approved API contract baseline (BACK-02A) derived from docs/architecture/API_CONTRACTS.md.
+    Secret session tokens are transmitted exclusively in HttpOnly cookies (__Host-session in prod;
+    dev_session in local HTTP dev) and are NEVER returned in JSON bodies or stored in localStorage.
+servers:
+  - url: /api/v1
+    description: Versioned API base path
+tags:
+  - name: Health
+  - name: Auth
+  - name: Profile
+  - name: Documents
+  - name: Jobs
+  - name: Lessons
+  - name: Feedback
+  - name: Admin
+
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      operationId: healthLive
+      summary: Process liveness check (no dependency calls)
+      security: []
+      responses:
+        "200":
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthLiveResponse"
+
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: healthReady
+      summary: Dependency readiness check (database only)
+      security: []
+      responses:
+        "200":
+          description: Ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthReadyResponse"
+        "503":
+          description: Database unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthReadyResponse"
+
+  /auth/csrf:
+    get:
+      tags: [Auth]
+      operationId: getCsrfToken
+      summary: Issue pre-auth or session-bound CSRF token
+      security: []
+      responses:
+        "200":
+          description: CSRF token issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [csrf_token]
+                properties:
+                  csrf_token:
+                    type: string
+
+  /auth/google/start:
+    get:
+      tags: [Auth]
+      operationId: googleOidcStart
+      summary: Initiate Google OIDC Authorization Code + PKCE flow
+      security: []
+      parameters:
+        - name: intent
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [login, link]
+            default: login
+      responses:
+        "302":
+          description: Redirect to Google OIDC provider (sets __Host-oidc_flow cookie with Path=/)
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/google/callback:
+    get:
+      tags: [Auth]
+      operationId: googleOidcCallback
+      summary: Handle Google OIDC callback, rotate session, and redirect
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Redirect to dashboard or error=account_link_required
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/otp/request:
+    post:
+      tags: [Auth]
+      operationId: requestEmailOtp
+      summary: Request Email OTP (generic 202 anti-enumeration response)
+      security:
+        - csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, purpose]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 320
+                purpose:
+                  $ref: "#/components/schemas/OtpPurpose"
+      responses:
+        "202":
+          description: Generic acknowledgement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    type: string
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/otp/verify:
+    post:
+      tags: [Auth]
+      operationId: verifyEmailOtp
+      summary: Verify Email OTP (sets HttpOnly session cookie; zero session token or ID in JSON)
+      security:
+        - csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code, purpose]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 320
+                code:
+                  type: string
+                  minLength: 6
+                  maxLength: 8
+                purpose:
+                  $ref: "#/components/schemas/OtpPurpose"
+      responses:
+        "200":
+          description: Verified; rotated HttpOnly session cookie set in Set-Cookie
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthMeResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentUser
+      summary: Current authenticated user summary
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthMeResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Revoke current session and clear cookies
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      responses:
+        "204":
+          description: Logged out
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/sessions:
+    get:
+      tags: [Auth]
+      operationId: listSessions
+      summary: List current user's active session metadata handles
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/CursorParam"
+      responses:
+        "200":
+          description: Paginated sessions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/CursorPageBase"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SessionSummary"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/sessions/{session_handle_id}:
+    delete:
+      tags: [Auth]
+      operationId: revokeSession
+      summary: Revoke one owned session by non-secret public handle UUID
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - name: session_handle_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Session revoked
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/sessions/revoke-all:
+    post:
+      tags: [Auth]
+      operationId: revokeAllSessions
+      summary: Revoke all sessions for the current user
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keep_current]
+              properties:
+                keep_current:
+                  type: boolean
+      responses:
+        "200":
+          description: Revocation count
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked_count]
+                properties:
+                  revoked_count:
+                    type: integer
+                    minimum: 0
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /profile:
+    get:
+      tags: [Profile]
+      operationId: getProfile
+      summary: Retrieve learner profile
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Learner profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearnerProfile"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+    put:
+      tags: [Profile]
+      operationId: updateProfile
+      summary: Update learner preferences
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LearnerProfileUpdate"
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearnerProfile"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /dashboard:
+    get:
+      tags: [Profile]
+      operationId: getDashboard
+      summary: Learner dashboard summary (bounded recent previews, not paginated)
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Dashboard payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /history:
+    get:
+      tags: [Profile]
+      operationId: getHistory
+      summary: Paginated learning history
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ProgressStatus"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/CursorParam"
+      responses:
+        "200":
+          description: Paginated learning history
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/CursorPageBase"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/LearningHistoryItem"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /lessons/{lesson_id}/progress:
+    put:
+      tags: [Profile]
+      operationId: updateLessonProgress
+      summary: Update progress for an owned lesson
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: "#/components/parameters/LessonIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, progress_percent]
+              properties:
+                status:
+                  $ref: "#/components/schemas/ProgressStatus"
+                progress_percent:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                last_viewed_version_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+      responses:
+        "200":
+          description: Updated progress record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProgressRecord"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /documents:
+    post:
+      tags: [Documents]
+      operationId: uploadDocument
+      summary: Upload PDF/DOCX/TXT (201 sync for TXT <= 256 KB; 202 async job for PDF, DOCX, TXT > 256 KB)
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKeyParam"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Small TXT (<= 256 KB) processed synchronously
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentSummary"
+        "202":
+          description: Queued asynchronous document_extraction job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncJobResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "413":
+          $ref: "#/components/responses/ErrorResponse"
+        "415":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+    get:
+      tags: [Documents]
+      operationId: listDocuments
+      summary: List owned documents
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/CursorParam"
+      responses:
+        "200":
+          description: Paginated documents
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/CursorPageBase"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/DocumentSummary"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /documents/{document_id}:
+    get:
+      tags: [Documents]
+      operationId: getDocument
+      summary: Get owned document detail (never exposes storage_key or bucket)
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/DocumentIdParam"
+      responses:
+        "200":
+          description: Document detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentSummary"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      tags: [Documents]
+      operationId: deleteDocument
+      summary: Soft-delete document and schedule binary & section purge within 24h
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: "#/components/parameters/DocumentIdParam"
+      responses:
+        "204":
+          description: Document deleted (existing derived lesson snapshots stay re-personalizable)
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /documents/{document_id}/sections:
+    get:
+      tags: [Documents]
+      operationId: listDocumentSections
+      summary: List extracted normalized sections for an owned document
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/DocumentIdParam"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - $ref: "#/components/parameters/CursorParam"
+      responses:
+        "200":
+          description: Paginated document sections
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/CursorPageBase"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/DocumentSection"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /jobs/{job_id}:
+    get:
+      tags: [Jobs]
+      operationId: getJobStatus
+      summary: Poll owned asynchronous job status
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/JobIdParam"
+      responses:
+        "200":
+          description: Job status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncJobResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /jobs/{job_id}/cancel:
+    post:
+      tags: [Jobs]
+      operationId: cancelJob
+      summary: Request cancellation of an owned queued or running job
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: "#/components/parameters/JobIdParam"
+      responses:
+        "200":
+          description: Job already terminal or cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncJobResponse"
+        "202":
+          description: Cancellation accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncJobResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /lessons/topic:
+    post:
+      tags: [Lessons]
+      operationId: createTopicLesson
+      summary: Mode A — Queue topic-based content generation and personalization
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKeyParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topic]
+              properties:
+                topic:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                title:
+                  type: string
+                  maxLength: 300
+                learning_objectives:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+                    maxLength: 200
+                preference_overrides:
+                  $ref: "#/components/schemas/PreferenceOverrides"
+      responses:
+        "202":
+          description: Lesson job queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncJobResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /lessons/from-document:
+    post:
+      tags: [Lessons]
+      operationId: createDocumentLesson
+      summary: Mode B — Queue source-grounded document personalization
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKeyParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [document_id]
+              properties:
+                document_id:
+                  type: string
+                  format: uuid
+                title:
+                  type: string
+                  maxLength: 300
+                section_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                preference_overrides:
+                  $ref: "#/components/schemas/PreferenceOverrides"
+      responses:
+        "202":
+          description: Document lesson job queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncJobResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /lessons:
+    get:
+      tags: [Lessons]
+      operationId: listLessons
+      summary: List owned lessons
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: source_type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/LessonSourceType"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/CursorParam"
+      responses:
+        "200":
+          description: Paginated lessons
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/CursorPageBase"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/LessonSummary"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /lessons/{lesson_id}:
+    get:
+      tags: [Lessons]
+      operationId: getLesson
+      summary: Get owned lesson detail (sanitized diagnostics only if latest validation failed)
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/LessonIdParam"
+      responses:
+        "200":
+          description: Lesson detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LessonDetail"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      tags: [Lessons]
+      operationId: deleteLesson
+      summary: Delete owned lesson and cascade derived records
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: "#/components/parameters/LessonIdParam"
+      responses:
+        "204":
+          description: Lesson deleted
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /lessons/{lesson_id}/status:
+    get:
+      tags: [Lessons]
+      operationId: getLessonLatestJobStatus
+      summary: Latest job status for an owned lesson (canonical AsyncJobResponse)
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/LessonIdParam"
+      responses:
+        "200":
+          description: Latest lesson job status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncJobResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /lessons/{lesson_id}/personalize:
+    post:
+      tags: [Lessons]
+      operationId: rePersonalizeLesson
+      summary: Queue a new personalized version from preserved baseline/snapshot
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: "#/components/parameters/LessonIdParam"
+        - $ref: "#/components/parameters/IdempotencyKeyParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                preference_overrides:
+                  $ref: "#/components/schemas/PreferenceOverrides"
+      responses:
+        "202":
+          description: Re-personalization queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncJobResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /lessons/{lesson_id}/versions:
+    get:
+      tags: [Lessons]
+      operationId: listLessonVersions
+      summary: List immutable personalized versions for an owned lesson
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/LessonIdParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/CursorParam"
+      responses:
+        "200":
+          description: Paginated versions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/CursorPageBase"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/VersionSummary"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /lessons/{lesson_id}/versions/{version_id}:
+    get:
+      tags: [Lessons]
+      operationId: getLessonVersion
+      summary: Get an immutable validated lesson version
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/LessonIdParam"
+        - $ref: "#/components/parameters/VersionIdParam"
+      responses:
+        "200":
+          description: Version detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalizedVersionDetail"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /lessons/{lesson_id}/diff:
+    get:
+      tags: [Lessons]
+      operationId: getLessonDiff
+      summary: Deterministic diff between baseline/version and target version
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/LessonIdParam"
+        - name: base
+          in: query
+          required: true
+          schema:
+            type: string
+            description: "'baseline' or a version UUID"
+        - name: target
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Structured deterministic diff
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiffResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /lessons/{lesson_id}/versions/{version_id}/feedback:
+    post:
+      tags: [Feedback]
+      operationId: submitFeedback
+      summary: Save feedback immediately and enqueue independent async feedback_analysis job
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: "#/components/parameters/LessonIdParam"
+        - $ref: "#/components/parameters/VersionIdParam"
+        - $ref: "#/components/parameters/IdempotencyKeyParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [difficulty_rating, clarity_rating, usefulness_rating]
+              properties:
+                difficulty_rating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                clarity_rating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                usefulness_rating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                written_feedback:
+                  type: string
+                  maxLength: 2000
+                  nullable: true
+      responses:
+        "202":
+          description: Feedback persisted; recommendation analysis job queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [feedback, analysis_job]
+                properties:
+                  feedback:
+                    $ref: "#/components/schemas/FeedbackDetail"
+                  analysis_job:
+                    $ref: "#/components/schemas/AsyncJobResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /lessons/{lesson_id}/feedback:
+    get:
+      tags: [Feedback]
+      operationId: listLessonFeedback
+      summary: List feedback entries for an owned lesson
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/LessonIdParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/CursorParam"
+      responses:
+        "200":
+          description: Paginated feedback
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/CursorPageBase"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/FeedbackDetail"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /feedback/{feedback_id}/recommendation/respond:
+    post:
+      tags: [Feedback]
+      operationId: respondToFeedbackRecommendation
+      summary: Explicitly accept or dismiss Feedback Agent recommendation
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - name: feedback_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [accept, dismiss]
+      responses:
+        "200":
+          description: Recommendation resolved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [feedback_id, recommendation_status]
+                properties:
+                  feedback_id:
+                    type: string
+                    format: uuid
+                  recommendation_status:
+                    type: string
+                    enum: [accepted, dismissed]
+                  updated_profile:
+                    $ref: "#/components/schemas/LearnerProfile"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/health:
+    get:
+      tags: [Admin]
+      operationId: adminHealth
+      summary: Admin component health & redacted workflow metrics
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Healthy or degraded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminHealthResponse"
+        "503":
+          description: Critical dependency unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminHealthResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/audit-logs:
+    get:
+      tags: [Admin]
+      operationId: listAuditLogs
+      summary: Searchable redacted security audit logs (admin only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: event_type
+          in: query
+          schema: { type: string }
+        - name: outcome
+          in: query
+          schema: { type: string, enum: [success, failure, denied] }
+        - name: actor_user_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - $ref: "#/components/parameters/CursorParam"
+      responses:
+        "200":
+          description: Paginated audit logs
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/CursorPageBase"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AuditLogEntry"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      operationId: adminListUsers
+      summary: List user metadata (no private documents, lessons, or feedback)
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/UserStatus" }
+        - name: role
+          in: query
+          schema: { $ref: "#/components/schemas/UserRole" }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/CursorParam"
+      responses:
+        "200":
+          description: Paginated user metadata
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/CursorPageBase"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AdminUserSummary"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/users/{user_id}/status:
+    patch:
+      tags: [Admin]
+      operationId: adminUpdateUserStatus
+      summary: Suspend or reactivate user account (prevents self/last-admin lockout)
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, reason]
+              properties:
+                status:
+                  type: string
+                  enum: [active, suspended]
+                reason:
+                  type: string
+                  minLength: 5
+                  maxLength: 500
+      responses:
+        "200":
+          description: Updated user status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserSummary"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /admin/ai-usage:
+    get:
+      tags: [Admin]
+      operationId: adminAiUsage
+      summary: Aggregated redacted AI token & cost metrics
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        "200":
+          description: Aggregated AI usage
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total_runs, input_tokens, output_tokens, estimated_cost_usd, by_agent]
+                properties:
+                  total_runs: { type: integer, minimum: 0 }
+                  input_tokens: { type: integer, minimum: 0 }
+                  output_tokens: { type: integer, minimum: 0 }
+                  estimated_cost_usd: { type: number, minimum: 0 }
+                  by_agent:
+                    type: array
+                    items:
+                      type: object
+                      required: [agent_name, runs, input_tokens, output_tokens, estimated_cost_usd]
+                      properties:
+                        agent_name: { $ref: "#/components/schemas/AgentName" }
+                        runs: { type: integer, minimum: 0 }
+                        input_tokens: { type: integer, minimum: 0 }
+                        output_tokens: { type: integer, minimum: 0 }
+                        estimated_cost_usd: { type: number, minimum: 0 }
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-session
+      description: Host-only HttpOnly Secure SameSite=Lax session cookie (dev_session on local HTTP dev).
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Pre-auth double-submit or session-bound CSRF token.
+
+  parameters:
+    LimitParam:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    CursorParam:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+    IdempotencyKeyParam:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 128
+    DocumentIdParam:
+      name: document_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LessonIdParam:
+      name: lesson_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    VersionIdParam:
+      name: version_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    JobIdParam:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    ErrorResponse:
+      description: Standard error envelope
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+
+  schemas:
+    UserRole:
+      type: string
+      enum: [learner, admin]
+    UserStatus:
+      type: string
+      enum: [active, pending_verification, suspended, deleted]
+    AuthProvider:
+      type: string
+      enum: [google_oidc, email_otp]
+    OtpPurpose:
+      type: string
+      enum: [login, email_verification, account_recovery]
+    LearningLevel:
+      type: string
+      enum: [beginner, intermediate, advanced]
+    ExplanationStyle:
+      type: string
+      enum: [concise, step_by_step, analogy_rich, socratic, example_driven]
+    ContentLength:
+      type: string
+      enum: [short, medium, long]
+    LessonSourceType:
+      type: string
+      enum: [topic, document]
+    DocumentFormat:
+      type: string
+      enum: [pdf, docx, txt]
+    DocumentStatus:
+      type: string
+      enum: [uploaded, processing, ready, failed, deleted]
+    WorkflowStatus:
+      type: string
+      enum:
+        - pending
+        - analyzing_preferences
+        - preparing_baseline
+        - adapting
+        - validating
+        - revising
+        - delivering
+        - completed
+        - failed
+        - timed_out
+        - cancelled
+    JobStatus:
+      type: string
+      enum: [queued, running, retry_scheduled, completed, failed, timed_out, cancelled]
+    JobResourceType:
+      type: string
+      enum: [lesson, document, feedback]
+    JobType:
+      type: string
+      enum:
+        - topic_personalization
+        - document_personalization
+        - re_personalization
+        - document_extraction
+        - feedback_analysis
+    AgentName:
+      type: string
+      enum:
+        - preference_agent
+        - adaptation_agent
+        - validation_agent
+        - delivery_agent
+        - feedback_agent
+    ValidationOverallStatus:
+      type: string
+      enum: [passed, passed_with_warnings, failed]
+    RecommendationStatus:
+      type: string
+      enum: [none, pending_review, accepted, dismissed]
+    ProgressStatus:
+      type: string
+      enum: [not_started, in_progress, completed]
+    HealthStatus:
+      type: string
+      enum: [ok, degraded, unavailable]
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id, details]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            request_id: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+
+    CursorPageBase:
+      type: object
+      required: [next_cursor, has_more, limit]
+      properties:
+        next_cursor:
+          type: string
+          nullable: true
+        has_more:
+          type: boolean
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    HealthLiveResponse:
+      type: object
+      required: [status, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        timestamp:
+          type: string
+          format: date-time
+
+    HealthReadyResponse:
+      type: object
+      required: [status, timestamp, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
+        timestamp:
+          type: string
+          format: date-time
+        checks:
+          type: object
+          required: [database]
+          properties:
+            database:
+              type: string
+              enum: [ok, unavailable]
+
+    AdminHealthResponse:
+      type: object
+      required: [status, timestamp, checks, metrics]
+      properties:
+        status:
+          $ref: "#/components/schemas/HealthStatus"
+        timestamp:
+          type: string
+          format: date-time
+        checks:
+          type: object
+          required: [api, database, object_storage, job_worker, ai_provider]
+          properties:
+            api: { $ref: "#/components/schemas/HealthStatus" }
+            database: { $ref: "#/components/schemas/HealthStatus" }
+            object_storage: { $ref: "#/components/schemas/HealthStatus" }
+            job_worker: { $ref: "#/components/schemas/HealthStatus" }
+            ai_provider:
+              type: object
+              required: [status, configured, mode]
+              properties:
+                status: { $ref: "#/components/schemas/HealthStatus" }
+                configured: { type: boolean }
+                mode: { type: string, enum: [mock, live] }
+        metrics:
+          type: object
+          required: [workflow_failures_24h, queued_jobs, stale_recovered_24h]
+          properties:
+            workflow_failures_24h: { type: integer, minimum: 0 }
+            queued_jobs: { type: integer, minimum: 0 }
+            stale_recovered_24h: { type: integer, minimum: 0 }
+
+    UserSummary:
+      type: object
+      required: [id, email, display_name, role, status, email_verified, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        display_name: { type: string }
+        role: { $ref: "#/components/schemas/UserRole" }
+        status: { $ref: "#/components/schemas/UserStatus" }
+        email_verified: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    AuthMeResponse:
+      type: object
+      required: [user, linked_providers]
+      properties:
+        user: { $ref: "#/components/schemas/UserSummary" }
+        linked_providers:
+          type: array
+          items: { $ref: "#/components/schemas/AuthProvider" }
+
+    SessionSummary:
+      type: object
+      required: [session_handle_id, is_current, created_at, last_seen_at, idle_expires_at, absolute_expires_at]
+      properties:
+        session_handle_id:
+          type: string
+          format: uuid
+          description: Non-secret public metadata handle (sessions.id). Cannot authenticate requests.
+        is_current: { type: boolean }
+        user_agent_summary: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time }
+        idle_expires_at: { type: string, format: date-time }
+        absolute_expires_at: { type: string, format: date-time }
+
+    LearnerProfile:
+      type: object
+      required:
+        - learning_level
+        - explanation_style
+        - preferred_language
+        - content_length
+        - learning_objectives
+        - onboarding_completed
+        - updated_at
+      properties:
+        display_name: { type: string, maxLength: 120 }
+        learning_level: { $ref: "#/components/schemas/LearningLevel" }
+        explanation_style: { $ref: "#/components/schemas/ExplanationStyle" }
+        preferred_language: { type: string, maxLength: 16 }
+        content_length: { $ref: "#/components/schemas/ContentLength" }
+        learning_objectives:
+          type: array
+          maxItems: 10
+          items: { type: string, maxLength: 200 }
+        onboarding_completed: { type: boolean }
+        updated_at: { type: string, format: date-time }
+
+    LearnerProfileUpdate:
+      type: object
+      required:
+        - learning_level
+        - explanation_style
+        - preferred_language
+        - content_length
+        - learning_objectives
+      properties:
+        display_name: { type: string, maxLength: 120 }
+        learning_level: { $ref: "#/components/schemas/LearningLevel" }
+        explanation_style: { $ref: "#/components/schemas/ExplanationStyle" }
+        preferred_language: { type: string, maxLength: 16 }
+        content_length: { $ref: "#/components/schemas/ContentLength" }
+        learning_objectives:
+          type: array
+          maxItems: 10
+          items: { type: string, maxLength: 200 }
+
+    PreferenceOverrides:
+      type: object
+      properties:
+        learning_level: { $ref: "#/components/schemas/LearningLevel" }
+        explanation_style: { $ref: "#/components/schemas/ExplanationStyle" }
+        preferred_language: { type: string, maxLength: 16 }
+        content_length: { $ref: "#/components/schemas/ContentLength" }
+
+    DocumentSummary:
+      type: object
+      required: [id, original_filename, file_format, file_size_bytes, section_count, char_count, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        original_filename: { type: string }
+        file_format: { $ref: "#/components/schemas/DocumentFormat" }
+        file_size_bytes: { type: integer, minimum: 1 }
+        page_count: { type: integer, nullable: true }
+        section_count: { type: integer, minimum: 0 }
+        char_count: { type: integer, minimum: 0 }
+        status: { $ref: "#/components/schemas/DocumentStatus" }
+        error_code: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    DocumentSection:
+      type: object
+      required: [id, section_index, raw_text, char_count]
+      properties:
+        id: { type: string, format: uuid }
+        section_index: { type: integer, minimum: 0 }
+        heading: { type: string, nullable: true }
+        heading_level: { type: integer, minimum: 1, maximum: 6, nullable: true }
+        source_page_start: { type: integer, nullable: true }
+        source_page_end: { type: integer, nullable: true }
+        raw_text: { type: string }
+        char_count: { type: integer, minimum: 0 }
+
+    SafeJobError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+
+    AsyncJobResponse:
+      type: object
+      required:
+        - job_id
+        - resource_type
+        - resource_id
+        - job_type
+        - status
+        - workflow_step
+        - attempt_count
+        - max_attempts
+        - created_at
+        - updated_at
+        - status_url
+        - cancel_url
+        - error
+      properties:
+        job_id: { type: string, format: uuid }
+        resource_type: { $ref: "#/components/schemas/JobResourceType" }
+        resource_id: { type: string, format: uuid }
+        job_type: { $ref: "#/components/schemas/JobType" }
+        status: { $ref: "#/components/schemas/JobStatus" }
+        workflow_step: { $ref: "#/components/schemas/WorkflowStatus" }
+        attempt_count: { type: integer, minimum: 0 }
+        max_attempts: { type: integer, minimum: 1, maximum: 5 }
+        result_version_id: { type: string, format: uuid, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        status_url: { type: string }
+        cancel_url: { type: string }
+        error:
+          oneOf:
+            - $ref: "#/components/schemas/SafeJobError"
+            - type: "null"
+
+    ValidationSummary:
+      type: object
+      required: [workflow_run_id, attempt_number, overall_status, checks, unsupported_claims, disclaimer, created_at]
+      description: Sanitized validation metadata only. Never contains unsafe/rejected draft bodies or canary text.
+      properties:
+        workflow_run_id: { type: string, format: uuid }
+        attempt_number: { type: integer, minimum: 1, maximum: 2 }
+        overall_status: { $ref: "#/components/schemas/ValidationOverallStatus" }
+        objective_coverage_score: { type: number, minimum: 0, maximum: 1, nullable: true }
+        source_consistency_score: { type: number, minimum: 0, maximum: 1, nullable: true }
+        difficulty_alignment_score: { type: number, minimum: 0, maximum: 1, nullable: true }
+        checks:
+          type: array
+          items:
+            type: object
+            required: [check_name, kind, passed, severity, message]
+            properties:
+              check_name: { type: string }
+              kind: { type: string, enum: [deterministic, ai_assisted] }
+              passed: { type: boolean }
+              severity: { type: string, enum: [info, warning, error] }
+              message: { type: string }
+        unsupported_claims:
+          type: array
+          items:
+            type: object
+            required: [section_index, excerpt, reason, severity]
+            properties:
+              section_index: { type: integer, minimum: 0 }
+              excerpt: { type: string }
+              reason: { type: string }
+              severity: { type: string, enum: [low, high] }
+        disclaimer: { type: string }
+        created_at: { type: string, format: date-time }
+
+    LessonSummary:
+      type: object
+      required: [id, source_type, title, workflow_status, current_version_number, source_document_deleted, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        source_type: { $ref: "#/components/schemas/LessonSourceType" }
+        title: { type: string }
+        workflow_status: { $ref: "#/components/schemas/WorkflowStatus" }
+        current_version_number: { type: integer, minimum: 0 }
+        source_document_deleted: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    LessonDetail:
+      allOf:
+        - $ref: "#/components/schemas/LessonSummary"
+        - type: object
+          properties:
+            baseline_content: { type: string, nullable: true }
+            latest_validation_summary:
+              oneOf:
+                - $ref: "#/components/schemas/ValidationSummary"
+                - type: "null"
+
+    VersionSummary:
+      type: object
+      required: [id, lesson_id, version_number, revision_count, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        lesson_id: { type: string, format: uuid }
+        version_number: { type: integer, minimum: 1 }
+        revision_count: { type: integer, minimum: 0, maximum: 1 }
+        preference_snapshot: { type: object, additionalProperties: true }
+        created_at: { type: string, format: date-time }
+
+    PersonalizedVersionDetail:
+      allOf:
+        - $ref: "#/components/schemas/VersionSummary"
+        - type: object
+          required: [content_markdown, structured_sections]
+          properties:
+            content_markdown: { type: string }
+            structured_sections:
+              type: array
+              items: { type: object, additionalProperties: true }
+            validation_result:
+              oneOf:
+                - $ref: "#/components/schemas/ValidationSummary"
+                - type: "null"
+
+    DiffResponse:
+      type: object
+      required: [lesson_id, base, target, summary, blocks, preference_snapshot, validation_status]
+      properties:
+        lesson_id: { type: string, format: uuid }
+        base: { type: object, additionalProperties: true }
+        target: { type: object, additionalProperties: true }
+        summary:
+          type: object
+          required: [added_blocks, removed_blocks, modified_blocks]
+          properties:
+            added_blocks: { type: integer, minimum: 0 }
+            removed_blocks: { type: integer, minimum: 0 }
+            modified_blocks: { type: integer, minimum: 0 }
+        blocks:
+          type: array
+          items:
+            type: object
+            required: [change_type, segments]
+            properties:
+              change_type: { type: string, enum: [equal, added, removed, modified] }
+              base_text: { type: string, nullable: true }
+              target_text: { type: string, nullable: true }
+              segments:
+                type: array
+                items:
+                  type: object
+                  required: [op, text]
+                  properties:
+                    op: { type: string, enum: [equal, insert, delete] }
+                    text: { type: string }
+        preference_snapshot: { type: object, additionalProperties: true }
+        validation_status: { $ref: "#/components/schemas/ValidationOverallStatus" }
+
+    FeedbackDetail:
+      type: object
+      required:
+        - id
+        - lesson_id
+        - personalized_version_id
+        - difficulty_rating
+        - clarity_rating
+        - usefulness_rating
+        - recommendation_status
+        - created_at
+      properties:
+        id: { type: string, format: uuid }
+        lesson_id: { type: string, format: uuid }
+        personalized_version_id: { type: string, format: uuid }
+        difficulty_rating: { type: integer, minimum: 1, maximum: 5 }
+        clarity_rating: { type: integer, minimum: 1, maximum: 5 }
+        usefulness_rating: { type: integer, minimum: 1, maximum: 5 }
+        written_feedback: { type: string, nullable: true }
+        recommended_changes: { type: object, additionalProperties: true, nullable: true }
+        recommendation_status: { $ref: "#/components/schemas/RecommendationStatus" }
+        recommendation_responded_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    ProgressRecord:
+      type: object
+      required: [lesson_id, status, progress_percent, updated_at]
+      properties:
+        lesson_id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/ProgressStatus" }
+        progress_percent: { type: integer, minimum: 0, maximum: 100 }
+        last_viewed_version_id: { type: string, format: uuid, nullable: true }
+        started_at: { type: string, format: date-time, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        updated_at: { type: string, format: date-time }
+
+    LearningHistoryItem:
+      type: object
+      required: [lesson, progress]
+      properties:
+        lesson: { $ref: "#/components/schemas/LessonSummary" }
+        progress: { $ref: "#/components/schemas/ProgressRecord" }
+
+    DashboardResponse:
+      type: object
+      required: [profile, stats, recent_lessons, recent_documents, pending_recommendations]
+      properties:
+        profile: { $ref: "#/components/schemas/LearnerProfile" }
+        stats: { type: object, additionalProperties: true }
+        recent_lessons:
+          type: array
+          maxItems: 5
+          items: { $ref: "#/components/schemas/LessonSummary" }
+        recent_documents:
+          type: array
+          maxItems: 5
+          items: { $ref: "#/components/schemas/DocumentSummary" }
+        pending_recommendations:
+          type: array
+          maxItems: 5
+          items: { $ref: "#/components/schemas/FeedbackDetail" }
+
+    AuditLogEntry:
+      type: object
+      required: [id, occurred_at, event_type, outcome, metadata]
+      properties:
+        id: { type: string, format: uuid }
+        occurred_at: { type: string, format: date-time }
+        actor_user_id: { type: string, format: uuid, nullable: true }
+        target_user_id: { type: string, format: uuid, nullable: true }
+        event_type: { type: string }
+        outcome: { type: string, enum: [success, failure, denied] }
+        request_id: { type: string, nullable: true }
+        metadata: { type: object, additionalProperties: true }
+
+    AdminUserSummary:
+      type: object
+      required: [id, email, display_name, role, status, email_verified, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        display_name: { type: string }
+        role: { $ref: "#/components/schemas/UserRole" }
+        status: { $ref: "#/components/schemas/UserStatus" }
+        email_verified: { type: boolean }
+        status_reason: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }

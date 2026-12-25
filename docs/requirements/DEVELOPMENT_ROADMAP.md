@@ -3,9 +3,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.2.0-draft |
-| Current Phase | Phase 1 — Requirements & Architecture (Active) |
-| Next Gate | Human Approval Required to Enter Phase 2 (recommendations are not approved) |
+| Document Version | 1.3.0 |
+| Current Phase | Phase 2 — Project Foundation (Active) |
+| Next Gate | Phase 2 Exit Review (Human Approval Required Before Phase 3) |
 
 ---
 
@@ -73,28 +73,28 @@ Per project rules, **no phase may be skipped without explicit human approval**, 
 
 ---
 
-## 3. Unresolved Decisions Register (Approval Required Before Relevant Phase)
+## 3. Decisions Register (Approved & Pending)
 
-> **Important:** Options listed as *"Recommended"* below are architectural proposals only—**none are approved** until explicitly confirmed by the human Project Owner. (`DEC-01`–`DEC-15` are preserved verbatim; `DEC-16` was added during Phase 1 review to address cross-worker rate limiting.)
+> **Important:** Only decisions marked **Approved** below have explicit human Project Owner sign-off. All **Pending** items remain unapproved proposals. (`DEC-01`–`DEC-15` are preserved verbatim; `DEC-16` was added during Phase 1 review to address cross-worker rate limiting.)
 
-| ID | Decision Topic | Options | Recommended Option & Rationale | Needed Before |
-| --- | --- | --- | --- | --- |
-| `DEC-01` | Schema additions beyond 12 initial tables | (A) Add `auth_audit_logs` + `email_otp_challenges` (with `hmac_key_id`) in Postgres; (B) External audit/OTP store only | **Option (A)**: Minimal, auditable, transactional consistency in Neon Postgres; avoids extra vendor dependencies. | Phase 2 (`BACK-04B`) |
-| `DEC-02` | Primary AI Model / Provider | (A) Google Gemini API; (B) OpenAI API; (C) Anthropic Claude API; (D) Multi-provider adapter with tiered routing | **Option (D) with one primary selected via evaluation** passing zero-training, minimal retention/DPA, and structured-output fidelity. `MockLLMClient` unblocks Phase 2. | Phase 4 (`GEN-02`) |
-| `DEC-03` | Authentication Implementation | (A) FastAPI + `Authlib` (Google OIDC) + DB-backed sessions + custom hashed OTP via email API; (B) Managed Auth SaaS (Clerk/Auth0/Descope); (C) Self-hosted Ory/Keycloak | **Option (A)** for full Neon server-managed HTTP-only session control & zero vendor session lock-in. **Blocks final auth DB migrations (`BACK-04B`).** | **Phase 2 (`BACK-04B`) / Phase 3** |
-| `DEC-04` | Private Cloud Object Storage | (A) Cloudflare R2 (zero egress); (B) AWS S3; (C) Google Cloud Storage; (D) Local MinIO/temp strictly for dev/test | **Option (A)** or **(B)/(C)** matching chosen cloud hosting; S3-compatible adapter keeps tests offline. | Phase 5 |
-| `DEC-05` | Transactional Email Provider (OTP & Verification) | (A) Resend; (B) AWS SES; (C) Postmark; (D) Local Mailpit stub for dev | **Option (A)** or **(C)** for simple API & deliverability; **Mailpit** in local dev. | Phase 3 (`AUTH-02`) |
-| `DEC-06` | Async Workflow Execution Model | (A) FastAPI `BackgroundTasks` (fragile on restart); (B) PostgreSQL-backed durable `workflow_jobs` runner; (C) Redis + Celery/ARQ/Dramatiq | **Option (B)** (confirm polymorphic `resource_id` vs. exclusive-arc nullable FK columns); no premature Redis infra. | **Phase 2 (`BACK-04A`) / Phase 4** |
-| `DEC-07` | Document Upload & Sandbox Limits | `10 MB` PDF/DOCX, `2 MB` TXT, `50` pages, `200k` chars, `10s` CPU, `256–512 MB` RSS, `15s` timeout, DOCX zip-bomb/XXE limits, no OCR | **Accept proposed defaults** as safe guardrails against DoS and runaway cost. | Phase 5 |
-| `DEC-08` | Supported Languages | (A) English UI + small explicit ISO allowlist; (B) English only for MVP | **Option (A) with English-only UI**; evaluate non-English validation quality before claiming parity. | Phase 4 (`GEN-03`) |
-| `DEC-09` | Token, Retry, Timeout, Rate-Limit & Cost Caps | Max `1` revision retry, `max_attempts = 3` infra retries, `45s`/`120s` timeouts, `20` lessons/user/day, OTP caps (`5/h`, `10/24h`, `60s` cooldown) | **Accept proposed defaults** and recalibrate after Phase 4 benchmarking. | Phase 3 / Phase 4 |
-| `DEC-10` | Data Retention, Snapshot & Backup Policy | OTP `24h`, sessions `30d`, jobs `30d`/`90d`, docs/sections purge `24h`, audit `365d`, `source_document_deleted_at` snapshot retention, `0d`/`30d` account grace, `7–30d` Neon PITR | **Accept proposed defaults** pending institutional/legal review (plus `NFR-PRIV-05` consent storage choice). | Phase 3 / Phase 5 |
-| `DEC-11` | Admin RBAC & Bootstrap | (A) Least-privilege metadata-only admin (no private lesson/doc bodies) + CLI first-admin bootstrap; (B) Moderation content access | **Option (A)** minimizes privacy exposure and insider-threat risk. | Phase 3 (`AUTH-05`) |
-| `DEC-12` | Progress Tracking & Diff Scope | Manual status + Mark Complete; Diff supports baseline↔version and version↔version | **Accept proposed defaults**. | Phase 6 |
-| `DEC-13` | Shared Folder Ownership Mapping | Map `core/`, `schemas/`, `services/`, `document_processing/`, `contracts/` to exact primary/review owners | Approve mapping defined in [`AGENT_TASK_ALLOCATION.md`](./AGENT_TASK_ALLOCATION.md). | Phase 2 |
-| `DEC-14` | Staging/Prod Hosting, Cookie Topology & Budget | (A) Static CDN + Container API + Neon (same-registrable-site domain); (B) Single PaaS (API + static) | Defer final vendor until Phase 7/8 while enforcing same-registrable-site cookie topology and 12-factor container config. | Phase 7 / Phase 8 |
-| `DEC-15` | Major Package Version Approval | Verify compatible maintained versions & commit lockfiles for React, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, LangGraph, PyMuPDF, python-docx, Authlib, Playwright, Vitest | Verify at start of Phase 2 prior to installing packages. | **Phase 2** |
-| `DEC-16` *(new)* | Cross-Worker Rate-Limit Backing Store | (A) PostgreSQL counters (no extra infra); (B) Managed cache (e.g., Redis/Upstash) | **Option (A)** for MVP simplicity with single-region multi-worker setups; revisit **(B)** if load shows DB contention. | Phase 3 (`AUTH-02`) |
+| ID | Decision Topic | Options | Recommended / Approved Direction | Needed Before | Status |
+| --- | --- | --- | --- | --- | --- |
+| `DEC-01` | Schema additions beyond 12 initial tables | (A) Add `auth_audit_logs` + `email_otp_challenges` (with `hmac_key_id`) in Postgres; (B) External audit/OTP store only | **Option (A)** approved: transactional consistency in Neon Postgres without extra vendor deps. | Phase 2 (`BACK-04B`) | **Approved (Option A)** |
+| `DEC-02` | Primary AI Model / Provider | (A) Google Gemini API; (B) OpenAI API; (C) Anthropic Claude API; (D) Multi-provider adapter with tiered routing | **Option (D) with one primary selected via evaluation** passing zero-training, minimal retention/DPA, and structured-output fidelity. `MockLLMClient` unblocks Phase 2. | Phase 4 (`GEN-02`) | Pending |
+| `DEC-03` | Authentication Implementation | (A) FastAPI + `Authlib` (Google OIDC) + DB-backed sessions + custom hashed OTP via email API; (B) Managed Auth SaaS (Clerk/Auth0/Descope); (C) Self-hosted Ory/Keycloak | **Option (A)** approved: `Authlib` OIDC + Postgres DB-backed sessions + hashed OTP. | Phase 2 (`BACK-04B`) / Phase 3 | **Approved (Option A)** |
+| `DEC-04` | Private Cloud Object Storage | (A) Cloudflare R2 (zero egress); (B) AWS S3; (C) Google Cloud Storage; (D) Local MinIO/temp strictly for dev/test | **Option (A)** or **(B)/(C)** matching chosen cloud hosting; S3-compatible adapter keeps tests offline. | Phase 5 | Pending |
+| `DEC-05` | Transactional Email Provider (OTP & Verification) | (A) Resend; (B) AWS SES; (C) Postmark; (D) Local Mailpit stub for dev | **Option (A)** or **(C)** for simple API & deliverability; **Mailpit** in local dev. | Phase 3 (`AUTH-02`) | Pending |
+| `DEC-06` | Async Workflow Execution Model | (A) FastAPI `BackgroundTasks` (fragile on restart); (B) PostgreSQL-backed durable `workflow_jobs` runner; (C) Redis + Celery/ARQ/Dramatiq | **Option (B) approved** with **exclusive-arc nullable FK columns** (`lesson_id`, `document_id`, `feedback_id`), composite ownership FKs, `num_nonnulls(...) = 1`, `job_type` consistency CHECK, and 3 per-target active-job partial unique indexes. | Phase 2 (`BACK-04A`) / Phase 4 | **Approved (Option B — Exclusive-Arc FKs)** |
+| `DEC-07` | Document Upload & Sandbox Limits | `10 MB` PDF/DOCX, `2 MB` TXT (`<= 256 KB` sync threshold), `50` pages, `200k` chars, `10s` CPU, `256–512 MB` RSS, `15s` timeout, DOCX zip-bomb/XXE limits, no OCR | **Proposed defaults approved** incl. `TXT <= 256 KB` synchronous upload threshold. | Phase 5 | **Approved** |
+| `DEC-08` | Supported Languages | (A) English UI + small explicit ISO allowlist; (B) English only for MVP | **Option (A) with English-only UI**; evaluate non-English validation quality before claiming parity. | Phase 4 (`GEN-03`) | Pending |
+| `DEC-09` | Token, Retry, Timeout, Rate-Limit & Cost Caps | Max `1` revision retry, `max_attempts = 3` infra retries, `45s`/`120s` timeouts, `20` lessons/user/day, OTP caps (`5/h`, `10/24h`, `60s` cooldown) | **Accept proposed defaults** and recalibrate after Phase 4 benchmarking. | Phase 3 / Phase 4 | Pending |
+| `DEC-10` | Data Retention, Snapshot & Backup Policy | OTP `24h`, sessions `30d`, jobs `30d`/`90d`, docs/sections purge `24h`, audit `365d`, `source_document_deleted_at` snapshot retention, `0d`/`30d` account grace, `7–30d` Neon PITR | **Accept proposed defaults** pending institutional/legal review (plus `NFR-PRIV-05` consent storage choice). | Phase 3 / Phase 5 | Pending |
+| `DEC-11` | Admin RBAC & Bootstrap | (A) Least-privilege metadata-only admin (no private lesson/doc bodies) + CLI first-admin bootstrap; (B) Moderation content access | **Option (A)** approved: least-privilege metadata-only admin + one-time CLI bootstrap. | Phase 3 (`AUTH-05`) | **Approved (Option A)** |
+| `DEC-12` | Progress Tracking & Diff Scope | Manual status + Mark Complete; Diff supports baseline↔version and version↔version | **Accept proposed defaults**. | Phase 6 | Pending |
+| `DEC-13` | Shared Folder Ownership Mapping | Map `core/`, `schemas/`, `services/`, `document_processing/`, `contracts/` to exact primary/review owners | **Approved**: 4-agent folder ownership matrix in [`AGENT_TASK_ALLOCATION.md`](./AGENT_TASK_ALLOCATION.md). | Phase 2 | **Approved** |
+| `DEC-14` | Staging/Prod Hosting, Cookie Topology & Budget | (A) Static CDN + Container API + Neon (same-registrable-site domain); (B) Single PaaS (API + static) | Defer final vendor until Phase 7/8 while enforcing same-registrable-site cookie topology and 12-factor container config. | Phase 7 / Phase 8 | Pending |
+| `DEC-15` | Major Package Version Approval | Verify compatible maintained versions & commit lockfiles for React, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, LangGraph, PyMuPDF, python-docx, Authlib, Playwright, Vitest | **Approved**: verify and lock latest compatible maintained versions before installing. | Phase 2 | **Approved** |
+| `DEC-16` *(new)* | Cross-Worker Rate-Limit Backing Store | (A) PostgreSQL counters (no extra infra); (B) Managed cache (e.g., Redis/Upstash) | **Option (A) approved**: PostgreSQL counters (no extra Redis infra for MVP). | Phase 3 (`AUTH-02`) | **Approved (Option A)** |
 
 ---
 
