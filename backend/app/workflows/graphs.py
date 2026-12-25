@@ -1,6 +1,5 @@
 """Independent LangGraph skeletons for personalization_graph and feedback_graph."""
 
-from collections.abc import Callable
 from typing import Literal, TypedDict
 from uuid import UUID
 
@@ -66,11 +65,20 @@ def route_after_validation(
     return "fail"
 
 
-def _stub_step(step_name: str) -> Callable[[PersonalizationState], PersonalizationState]:
-    def _node(state: PersonalizationState) -> PersonalizationState:
-        return {**state, "workflow_step": step_name}
+def _preference_node(state: PersonalizationState) -> PersonalizationState:
+    return {**state, "workflow_step": "analyzing_preferences"}
 
-    return _node
+
+def _prepare_baseline_node(state: PersonalizationState) -> PersonalizationState:
+    return {**state, "workflow_step": "preparing_baseline"}
+
+
+def _adaptation_node(state: PersonalizationState) -> PersonalizationState:
+    return {**state, "workflow_step": "adapting"}
+
+
+def _validation_node(state: PersonalizationState) -> PersonalizationState:
+    return {**state, "workflow_step": "validating"}
 
 
 def _revise_node(state: PersonalizationState) -> PersonalizationState:
@@ -106,10 +114,10 @@ def build_personalization_graph() -> CompiledStateGraph[
     graph: StateGraph[
         PersonalizationState, None, PersonalizationState, PersonalizationState
     ] = StateGraph(PersonalizationState)
-    graph.add_node("preference_agent", _stub_step("analyzing_preferences"))
-    graph.add_node("prepare_baseline", _stub_step("preparing_baseline"))
-    graph.add_node("adaptation_agent", _stub_step("adapting"))
-    graph.add_node("validation_agent", _stub_step("validating"))
+    graph.add_node("preference_agent", _preference_node)
+    graph.add_node("prepare_baseline", _prepare_baseline_node)
+    graph.add_node("adaptation_agent", _adaptation_node)
+    graph.add_node("validation_agent", _validation_node)
     graph.add_node("revise", _revise_node)
     graph.add_node("delivery_agent", _deliver_node)
     graph.add_node("fail", _fail_node)
