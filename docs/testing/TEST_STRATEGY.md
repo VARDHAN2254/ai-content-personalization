@@ -6,7 +6,9 @@
 | Document Version | 1.3.0-draft |
 | Owner | Agent 4 (QA, Security & DevOps) |
 | Frameworks | Pytest, HTTPX, Vitest, Playwright |
-| Status | Awaiting Human Approval (recommendations are not approved) |
+| Status | Awaiting Human Approval (Phase 1 plan only — **no tests have been executed or passed yet**; recommendations are not approved) |
+
+> **Important:** All test suites, thresholds, and drills below define **future acceptance gates** to be implemented and executed in Phases 2–8. Zero application tests have been run in Phase 1.
 
 ---
 
@@ -79,7 +81,7 @@ Synthetic test fixtures committed safely under `backend/tests/fixtures/uploads/`
 - **Logout & Revoke-All:** Logout revokes session and clears session/CSRF cookies (replay `401`); `revoke-all` with `keep_current=true` preserves only current handle, while `keep_current=false` revokes all active handles.
 - **Account Suspension:** Admin suspension revokes all target user sessions immediately, blocks requests (`403 ACCOUNT_SUSPENDED`), writes audit log; self-suspend / last-admin suspend returns `409 CONFLICT`.
 - **CSRF Token Lifecycle:** Pre-auth token works for OTP only → discarded/rotated on login → session-bound token required on all authenticated mutations (incl. `logout`) → rotated on privilege change → stale/revoked token rejected (`403 CSRF_INVALID` / `401`).
-- **Concurrent OTP Verification & Abuse:** Two parallel valid verify requests consume atomically at most once (one `200`, one `401`); `60s` resend cooldown, per-email caps (`5/h`, `10/24h`), per-IP caps (`10/15m`; verify `20/15m`), max `1` active challenge per `(email, purpose)`, prior-challenge invalidation (`superseded`), and `hmac_key_id` rotation all verified with generic `202` anti-enumeration response.
+- **Concurrent OTP Verification & Abuse:** Must verify two parallel valid verify requests consume atomically at most once (one `200`, one `401`); `60s` resend cooldown, per-email caps (`5/h`, `10/24h`), per-IP caps (`10/15m`; verify `20/15m`), max `1` active challenge per `(email, purpose)`, prior-challenge invalidation (`superseded`), and `hmac_key_id` rotation all return generic `202` anti-enumeration responses.
 - **Cross-Worker Rate Limiting (`DEC-16`):** Simulate requests distributed across **2+ separate API worker processes/instances** sharing the configured rate-limit backing store (`DEC-16`); verify limits cannot be bypassed via round-robin across workers.
 - **Production Cookie & Trusted Proxy:** `__Host-session`, `__Host-csrf`, and `__Host-oidc_flow` attributes (`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no `Domain`) enforced whenever `APP_ENV != development`; spoofed `X-Forwarded-For` from untrusted peer ignored for rate limiting and audit IP hashing.
 - **Least-Privilege Worker:** Verify worker DB role/credentials cannot mutate `users`, `auth_accounts`, `sessions`, `email_otp_challenges`, or `learner_profiles`, and LLM prompt builders strip direct PII (`email`, `user_id`, `display_name`, `original_filename`).
@@ -109,7 +111,7 @@ Evaluate against a **versioned, human-reviewed Golden Set** (target initial base
 - **Worker Crashes:** Simulate abrupt worker termination mid-run; confirm no partial `personalized_versions` row is committed and job remains recoverable.
 - **Lease Expiration:** Freeze heartbeat until `lease_expires_at < now()`; verify a second worker reclaims the job and the original stalled worker's late write is rejected by `lease_token` CAS.
 - **Crash Recovery:** Sweeper increments `recovered_count`, clears expired lock, transitions to `retry_scheduled` when `attempt_count < max_attempts`, or marks `timed_out`/`failed` (`WORKER_LEASE_EXPIRED`) when budget exhausted.
-- **Idempotency:** Duplicate submission with identical `Idempotency-Key` + payload returns existing `job_id`; same key with **different payload** returns `422 IDEMPOTENCY_KEY_CONFLICT`; expired key (`>24h`) allows new run.
+- **Idempotency:** Duplicate submission with identical `Idempotency-Key` + payload returns existing `job_id`; same key with **different payload** returns `422 IDEMPOTENCY_KEY_CONFLICT`; expired key (`idempotency_expires_at <= now()`, `>24h`) is atomically cleared and allows a new run, including under **concurrent reuse race (`23505` retry-once)** and periodic cleanup job verification.
 - **Cancellation:** `POST /jobs/{id}/cancel` cancels queued jobs immediately; cancels running jobs cleanly between graph nodes with zero partial versions; `cancelled` state sets `cancelled_at`.
 - **Duplicate Execution Prevention:** Assert partial unique active-job index `(resource_type, resource_id, job_type)` rejects concurrent active jobs for the same resource, and `UNIQUE (lesson_id, version_number)` prevents duplicate version numbers.
 - **Retry Exhaustion:** Simulate persistent transient errors → retries stop cleanly at `max_attempts = 3` with backoff (`failed`/`timed_out`); non-retryable errors (`VALIDATION_FAILED`, `INVALID_DOCUMENT`, `QUOTA_EXCEEDED`, `CANCELLED`) fail immediately without retrying.
@@ -123,7 +125,7 @@ Evaluate against a **versioned, human-reviewed Golden Set** (target initial base
 
 ### 3.7 Database Integrity Tests (`backend/tests/db/` — PostgreSQL 16)
 - **Cross-User Relationship Violations:** Attempt inserting User B's `feedback` or `learning_progress` on User A's lesson, or a Mode B lesson referencing User B's `document_id` → DB composite FKs reject with integrity error.
-- **Invalid Foreign Key Relationships:** Attempt linking a version from Lesson B into Lesson A's `validation_results`/`feedback`/`learning_progress`; non-`feedback_agent` run with `feedback_id`; `feedback_agent` run without `feedback_id`; `validation_results` with `overall_status = 'failed'` and non-null `personalized_version_id` → all rejected by DB constraints. Also assert schema FK graph is **strictly acyclic**.
+- **Invalid Foreign Key Relationships:** Attempt linking a version from Lesson B into Lesson A's `validation_results`/`feedback`/`learning_progress`; non-`feedback_agent` run with `feedback_id`; `feedback_agent` run without `feedback_id`; `validation_results` with `overall_status = 'failed'` and non-null `personalized_version_id` → all must be rejected by DB constraints. Assert Alembic migration follows `DATABASE_DESIGN.md` §8 topological order (including deferred `fk_pv_created_by_agent_run` constraint) and cleanly reverses on `downgrade()`; assert **row-level** graph is acyclic.
 - **Duplicate Version Prevention:** Concurrent inserts with same `(lesson_id, version_number)` → exactly one succeeds, duplicate fails unique constraint. Verify `personalized_versions.revision_count` rejects values outside `0..1`.
 - **Transactional Partial-Failure Recovery:** Simulate DB commit failure after `Adaptation` succeeds; assert `lessons.current_version_number` is unchanged, zero orphan `personalized_versions` exist, and earlier `agent_runs` remain traceable via `workflow_run_id`.
 - **Invalid Workflow / Email State Transitions:** Reject `running` job missing `locked_by`/`lease_token`/`lease_expires_at`; `cancelled` job missing `cancelled_at`; `completed` progress missing `completed_at` or `progress_percent != 100`; non-lowercased/untrimmed email violating `CHECK (email = lower(btrim(email)))`.

@@ -4,14 +4,14 @@
 | Field | Value |
 | --- | --- |
 | Document Version | 1.2.0-draft |
-| Status | Awaiting Human Approval (recommendations are not approved) |
+| Status | Awaiting Human Approval (Phase 1 spec only — **no tests have been executed or passed yet**; recommendations are not approved) |
 
 ---
 
 ## 1. Global Definition of Done & Verification Mode Key
-- Requirement IDs and acceptance criteria below are satisfied with verifiable evidence.
-- Architecture and layer boundaries in `ARCHITECTURE.md` are respected.
-- Automated tests pass (never fabricated); authorization negative tests pass for protected resources.
+- Requirement IDs and acceptance criteria below must be satisfied with verifiable evidence prior to phase sign-off.
+- Architecture and layer boundaries in `ARCHITECTURE.md` must be respected.
+- Required automated tests must pass (never fabricated); authorization negative tests must pass for protected resources.
 - No secrets committed or logged; dependency additions are justified, maintained, and locked.
 - Relevant docs/contracts updated; CI passes; human review complete.
 - **Additional AI Done Criteria:** Output matches schema; learning objectives preserved; `validation_results` and `agent_runs` recorded; failure/timeout/retry behavior tested; token usage logged; limitations documented.
@@ -56,7 +56,7 @@
 | `AC-GEN-04` | `FR-GEN-07` | **Given** a simulated LLM timeout or provider error, **when** the workflow executes, **then** transient errors retry up to `max_attempts = 3` with backoff before terminating cleanly in `timed_out` or `failed` status with a safe user-facing error message and zero leaked prompts/keys/stack traces. |
 | `AC-GEN-05` | `NFR-COST-01` | **Given** any completed AI agent run, **when** inspecting `agent_runs`, **then** `model_id`, `input_tokens`, `output_tokens`, `latency_ms`, and `estimated_cost_usd` are populated (or `0` for deterministic agents/mocks). |
 | `AC-GEN-06` | `NFR-REL-01`, `03` | **Automated (CI):** **Given** two workers polling simultaneously, a worker crashing mid-run, or a DB commit failure after `Adaptation`, **when** lease expires or transaction rolls back, **then** `SKIP LOCKED` prevents duplicate concurrent claiming, sweeper recovers stale jobs, `lease_token` CAS blocks zombie writes, `lessons.current_version_number` is unchanged with zero partial/orphan versions, earlier `agent_runs` remain traceable via `workflow_run_id`, and `POST /jobs/{id}/cancel` exits cleanly as `cancelled`. |
-| `AC-GEN-07` | `FR-GEN-04`, `DOC-08` | **Automated + Human-Reviewed (Phase 4/7):** **Given** the versioned, human-reviewed Golden Set evaluation run (`≥20%` dual-reviewer spot audit, `≥85%` agreement target), **when** scored against `AGENT_WORKFLOW.md` §4 thresholds, **then** output validity/safety is `100%`, explicit objectives mapped `100%` (mean `>= 0.90`), Mode B source indices `100%` valid (mean `>= 0.90`), `0` high-severity unsupported claims (`< 5%` ratio), difficulty mean `>= 0.80`, and `>= 90%` within `±25%` length band. |
+| `AC-GEN-07` | `FR-GEN-04`, `FR-DOC-08` | **Automated + Human-Reviewed (Phase 4/7):** **Given** the versioned, human-reviewed Golden Set evaluation run (`≥20%` dual-reviewer spot audit, `≥85%` agreement target), **when** scored against `AGENT_WORKFLOW.md` §4 thresholds, **then** output validity/safety must be `100%`, explicit objectives mapped `100%` (mean `>= 0.90`), Mode B source indices `100%` valid (mean `>= 0.90`), `0` high-severity unsupported claims (`< 5%` ratio), difficulty mean `>= 0.80`, and `>= 90%` within `±25%` length band. |
 
 ### 2.4 Document Processing — Mode B (`AC-DOC`)
 | ID | Linked FR | Given / When / Then Criterion |
@@ -71,7 +71,7 @@
 ### 2.5 Feedback & Change Diff Viewer (`AC-FBK`, `AC-DIFF`)
 | ID | Linked FR | Given / When / Then Criterion |
 | --- | --- | --- |
-| `AC-FBK-01` | `FR-FBK-01`–`02` | **Given** valid ratings (`1`–`5`) and written feedback on the learner's own lesson/version (enforced by composite DB FK), **when** submitted, **then** feedback is saved independently of Workflow A, Feedback Workflow B (`feedback_graph`) executes with `agent_runs.feedback_id` pointing to the feedback row (acyclic FK), and any proposed preference change is stored as `pending_review`. A Feedback Agent failure never invalidates the saved feedback row or lesson version. |
+| `AC-FBK-01` | `FR-FBK-01`–`02` | **Given** valid ratings (`1`–`5`) and written feedback on the learner's own lesson/version (enforced by composite DB FK), **when** submitted, **then** feedback is saved immediately and the API returns `202 Accepted` with `{feedback, analysis_job}` (`recommendation_status='none'` initially), independent Feedback Workflow B (`feedback_graph`) executes with `agent_runs.feedback_id` pointing to the feedback row (no direct reverse FK on `feedback`), and any proposed preference change is stored as `pending_review`. A Feedback Agent failure never invalidates the saved feedback row or lesson version. |
 | `AC-FBK-02` | `FR-FBK-03` | **Given** the Feedback Agent recommends changing `learning_level` from `beginner` to `advanced`, **when** the learner has not yet confirmed, **then** `learner_profiles.learning_level` remains `beginner`. |
 | `AC-FBK-03` | `FR-FBK-04` | **Given** a `pending_review` recommendation, **when** the learner calls `respond` with `accept`, **then** `learner_profiles` updates atomically and status becomes `accepted`; `dismiss` leaves profile unchanged and sets `dismissed`. |
 | `AC-DIFF-01` | `FR-DIFF-01`–`02` | **Automated (CI) + Manual Screen-Reader Audit:** **Given** a lesson with baseline and personalized content, **when** opening Diff Viewer, **then** side-by-side comparison renders added, removed, and modified segments with accessible text labels/markers (not color alone), passing automated `axe` checks and manual keyboard/screen-reader review prior to Phase 6/7 sign-off. |

@@ -46,7 +46,7 @@
 | `401` | `UNAUTHENTICATED`, `INVALID_OTP`, `SESSION_EXPIRED`, `OIDC_STATE_INVALID` |
 | `403` | `FORBIDDEN`, `CSRF_INVALID`, `EMAIL_NOT_VERIFIED`, `ACCOUNT_SUSPENDED` |
 | `404` | `NOT_FOUND` (used for both missing & non-owned resources to prevent ID probing) |
-| `409` | `CONFLICT`, `ACCOUNT_LINK_REQUIRED`, `LAST_ADMIN_PROTECTED`, `RECOMMENDATION_ALREADY_RESOLVED` |
+| `409` | `CONFLICT`, `ACCOUNT_LINK_REQUIRED`, `LAST_ADMIN_PROTECTED`, `RECOMMENDATION_ALREADY_RESOLVED`, `SOURCE_DOCUMENT_DELETED` |
 | `413` | `FILE_TOO_LARGE` |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` |
 | `422` | `VALIDATION_ERROR`, `VALIDATION_FAILED` (async job safe error code), `INVALID_CURSOR`, `IDEMPOTENCY_KEY_CONFLICT` |
@@ -107,11 +107,11 @@ All health endpoints share the canonical `{ "status": "ok"|"degraded"|"unavailab
 
 | Method | Path | Auth | Request / Constraints | Success Response |
 | --- | --- | --- | --- | --- |
-| `POST` | `/api/v1/documents` | Verified + CSRF | `multipart/form-data`: `file` (PDF/DOCX/TXT, size/format validated); optional `Idempotency-Key` | `201 DocumentSummary` (sync small TXT) or `202 AsyncJobResponse` (queued extraction) |
+| `POST` | `/api/v1/documents` | Verified + CSRF | `multipart/form-data`: `file` (PDF/DOCX/TXT, size/format validated); optional `Idempotency-Key` | **`201 Created`** (`DocumentSummary`, `status: "ready"`) **only for small `TXT <= 256 KB`** processed synchronously; **`202 Accepted`** (`AsyncJobResponse`, `job_type: "document_extraction"`) for **all `PDF`, `DOCX`, and `TXT > 256 KB`** (isolated subprocess; `256 KB` threshold pending `DEC-07`) |
 | `GET` | `/api/v1/documents` | Verified | `?limit=20&cursor=...` (owner-scoped) | `200 { "items": [DocumentSummary], "next_cursor": null, "has_more": false, "limit": 20 }` |
 | `GET` | `/api/v1/documents/{document_id}` | Owner | Path `document_id` | `200 DocumentDetail` |
 | `GET` | `/api/v1/documents/{document_id}/sections` | Owner | `?limit=50&cursor=...` | `200 { "items": [DocumentSection], "next_cursor": null, "has_more": false, "limit": 50 }` |
-| `DELETE` | `/api/v1/documents/{document_id}` | Owner + CSRF | Path `document_id` | `204` (soft-deletes record immediately, cancels extraction, purges binary & `document_sections` within `24h`; existing derived lesson snapshots remain with `source_document_deleted: true` unless lesson is deleted) |
+| `DELETE` | `/api/v1/documents/{document_id}` | Owner + CSRF | Path `document_id` | `204` (soft-deletes record immediately, cancels queued extraction, purges binary & `document_sections` within `24h`; existing derived lessons with populated snapshots remain re-personalizable with `source_document_deleted: true`; new lessons from deleted doc return `404`; re-personalizing lessons lacking a snapshot returns `409 SOURCE_DOCUMENT_DELETED`) |
 
 *Note: `DocumentSummary` never returns internal bucket names, raw `storage_key`, or cloud credentials.*
 
@@ -144,7 +144,7 @@ Returned by all async submission (`202 Accepted`), polling, and cancel endpoints
 - `job_type`: `topic_personalization` | `document_personalization` | `re_personalization` | `document_extraction` | `feedback_analysis`.
 - `resource_type`: `lesson` | `document` | `feedback`.
 - **Failed Validation Diagnostics Contract:** When `validation_overall_status == 'failed'`, `result_version_id` remains `null`, `error` carries `{ "code": "VALIDATION_FAILED", "message": "Content did not pass automated safety or quality validation." }`, and `GET /api/v1/lessons/{lesson_id}` exposes `latest_validation_summary` containing **sanitized diagnostic metadata only** (`overall_status`, `attempt_number`, `workflow_run_id`, scores, sanitized `checks[]`, disclaimer). **Unsafe or invalid rejected draft bodies, raw HTML/script snippets, and prompt-canary text are never returned to learners.**
-- `Idempotency-Key` conflicts (same key, different canonical `request_payload_hash` within 24h) return `422 IDEMPOTENCY_KEY_CONFLICT`.
+- `Idempotency-Key` expiration & conflicts: Unexpired keys (`idempotency_expires_at > now()`, 24h window) return the existing `AsyncJobResponse` on matching `request_payload_hash`, or `422 IDEMPOTENCY_KEY_CONFLICT` on mismatch. Expired keys are atomically cleared inside the enqueue transaction (retrying once on concurrent `23505` race) and periodically purged by cleanup job.
 - `POST /api/v1/auth/otp/request` enforces per-email limits (`5/hour`, `10/24h`), per-IP limits (`10/15min`; verify `20/15min`), `60s` resend cooldown, max `1` active challenge per `(email, purpose)`, and atomic invalidation of prior active challenges (`superseded`), while always returning the same generic `202` response (no enumeration). Emails are canonicalized (`btrim` + NFKC + lowercase `VARCHAR(320)`).
 - `error`: `null` or `{ "code": "SAFE_CODE", "message": "Sanitized user-facing message" }`.
 
@@ -193,9 +193,11 @@ Returned by all async submission (`202 Accepted`), polling, and cancel endpoints
 
 | Method | Path | Auth | Request Body | Success Response |
 | --- | --- | --- | --- | --- |
-| `POST` | `/api/v1/lessons/{lesson_id}/versions/{version_id}/feedback` | Owner + CSRF | `{ "difficulty_rating": 1..5, "clarity_rating": 1..5, "usefulness_rating": 1..5, "written_feedback"?: "string (<=2000)" }` | `201 FeedbackDetail` (includes `recommended_changes` & `recommendation_status`) |
+| `POST` | `/api/v1/lessons/{lesson_id}/versions/{version_id}/feedback` | Owner + CSRF | `{ "difficulty_rating": 1..5, "clarity_rating": 1..5, "usefulness_rating": 1..5, "written_feedback"?: "string (<=2000)" }`; optional `Idempotency-Key` | **`202 Accepted`** `{ "feedback": FeedbackDetail, "analysis_job": AsyncJobResponse }` (`recommendation_status: "none"` and `recommended_changes: null` initially while independent `feedback_graph` job runs) |
 | `GET` | `/api/v1/lessons/{lesson_id}/feedback` | Owner | `?limit=20&cursor=...` | `200 { "items": [FeedbackDetail], "next_cursor": null, "has_more": false, "limit": 20 }` |
 | `POST` | `/api/v1/feedback/{feedback_id}/recommendation/respond` | Owner + CSRF | `{ "action": "accept\|dismiss" }` | `200 { "feedback_id": "uuid", "recommendation_status": "accepted\|dismissed", "updated_profile"?: LearnerProfile }` |
+
+*Async Feedback Behavior:* Clients poll `analysis_job.status_url` (`GET /api/v1/jobs/{job_id}`, `job_type: "feedback_analysis"`, `resource_type: "feedback"`). Once `completed`, reload `GET /api/v1/lessons/{lesson_id}/feedback` to view `recommended_changes` and `recommendation_status` (`"pending_review"` or `"none"`). If the analysis job fails, the saved feedback row remains intact with `recommendation_status: "none"` and safe job error code (`FEEDBACK_ANALYSIS_FAILED`).
 
 ---
 

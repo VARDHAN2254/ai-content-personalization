@@ -19,7 +19,7 @@
 5. **Hashed Secrets Only:** Session tokens and OTP codes are stored strictly as cryptographic hashes (`SHA-256` for high-entropy session tokens; versioned `HMAC-SHA256` with server key-ring pepper for OTPs).
 6. **Single Canonical Email Strategy:** All emails use **`VARCHAR(320)`** (no `CITEXT` extension dependency) with application-layer canonicalization (`btrim` + Unicode NFKC + lowercase) enforced by DB constraint **`CHECK (email = lower(btrim(email)))`** and **`UNIQUE (email)`**. Applied identically to `users.email`, `email_otp_challenges.email`, and `auth_accounts.provider_subject` when `provider = 'email_otp'`.
 7. **Database-Enforced Ownership Consistency (PG 15+/16):** Composite unique keys and composite foreign keys (`MATCH SIMPLE`, column-list `ON DELETE SET NULL (<col>)`) enforce tenant/lesson ownership integrity directly in PostgreSQL, backing up repository-layer checks.
-8. **Acyclic Foreign Key Graph:** No circular foreign keys exist between any tables (specifically avoiding any `feedback ↔ agent_runs` cycle).
+8. **Row-Level Acyclic FK Graph & Explicit DDL Ordering:** No direct `feedback ↔ agent_runs` cycle exists (`feedback_agent_run_id` removed). One indirect 3-table DDL cycle exists (`personalized_versions.created_by_agent_run_id → agent_runs.id`, `agent_runs.feedback_id → feedback.id`, `feedback.personalized_version_id → personalized_versions.id`), which is **acyclic at the row level** (`feedback_agent` runs never create `personalized_versions`) and handled cleanly via a deferred `ALTER TABLE` constraint in migrations (§8).
 9. **Controlled Migrations:** Every schema change passes through an approved Alembic migration. Zero manual production DDL.
 
 ### 1.1 Record Mutability Classification
@@ -35,7 +35,7 @@
 
 ## 2. Entity-Relationship Diagram
 
-> Dashed conceptual links (`email_otp_challenges` matched by normalized `email`, and `workflow_jobs` polymorphic `(resource_type, resource_id)`) are intentionally **not** enforced by single-column FKs; all solid lines represent acyclic DB-enforced foreign keys (including composite ownership FKs).
+> Dashed conceptual links (`email_otp_challenges` matched by normalized `email`, and `workflow_jobs` polymorphic `(resource_type, resource_id)`) are intentionally **not** enforced by single-column FKs; all solid lines represent DB-enforced foreign keys (see §8 for DDL creation order handling the deferred `created_by_agent_run_id` FK).
 
 ```mermaid
 erDiagram
@@ -420,6 +420,13 @@ erDiagram
 - Crash-recovery sweeper index: `(lease_expires_at)` `WHERE status = 'running'`.
 - Duplicate active-job prevention: `UNIQUE (resource_type, resource_id, job_type) WHERE status IN ('queued', 'running', 'retry_scheduled')`.
 - Idempotency uniqueness: `UNIQUE (owner_user_id, job_type, idempotency_key) WHERE idempotency_key IS NOT NULL`.
+- **Idempotency Expiration, Cleanup & Concurrent Reuse Protocol:**
+  1. A partial unique index cannot reference `now()` directly; therefore, **24-hour expiration is enforced cooperatively** by the enqueue transaction and a periodic cleanup job.
+  2. **On submit with `Idempotency-Key`:** Look up `(owner_user_id, job_type, idempotency_key)` inside a transaction:
+     - If found and `idempotency_expires_at > now()`: matching `request_payload_hash` returns the existing `AsyncJobResponse`; mismatched hash returns `422 IDEMPOTENCY_KEY_CONFLICT`.
+     - If found and `idempotency_expires_at <= now()`: atomically clear expired key (`UPDATE workflow_jobs SET idempotency_key = NULL, request_payload_hash = NULL WHERE id = :old_id AND idempotency_expires_at <= now()`), then insert the new job row.
+  3. **Concurrent reuse race:** If two requests simultaneously pass expiry or race on insert and hit PostgreSQL `23505` (unique violation), retry step 2 once (max `1` retry) so the second caller either observes the newly inserted unexpired row or resolves the conflict cleanly.
+  4. **Periodic cleanup:** A scheduled maintenance job nulls `idempotency_key` and `request_payload_hash` on all rows where `idempotency_expires_at <= now()` (decoupled from terminal job row deletion at `30d`/`90d`), keeping the partial index compact.
 - **Transactional Persistence & Partial-Failure Recovery:** Final completion runs in **one atomic DB transaction** guarded by `WHERE id = :job_id AND lease_token = :tok AND cancel_requested_at IS NULL`: insert `personalized_versions`, insert `validation_results`, bump `lessons.current_version_number`/`workflow_status = 'completed'`, and set `workflow_jobs.status = 'completed'`, `result_version_id`, `completed_at`. If any earlier node crashes before commit, transaction rollback leaves `lessons.current_version_number` unchanged, prior versions intact, and earlier `agent_runs` traceable via `workflow_run_id`.
 - *Polymorphic FK Trade-off:* Because `resource_id` spans `lessons`, `documents`, and `feedback`, PostgreSQL cannot enforce a single FK on `resource_id`. Ownership is enforced atomically inside the enqueue service transaction and verified again before execution. Alternative: separate nullable FK columns (`lesson_id`, `document_id`, `feedback_id`) with an exclusive-arc `CHECK` constraint if DB-level FK enforcement is preferred (`DEC-06`).
 - *(Note on `NFR-PRIV-05`: Consent notice version & acceptance timestamp storage—either columns on `users` or a dedicated consent table—requires separate human approval prior to Phase 3/4.)*
@@ -435,7 +442,9 @@ erDiagram
   2. Cancels any queued/running `document_extraction` job for that document.
   3. Purges the binary from private object storage within `24h` and records `storage_purged_at`.
   4. Hard-deletes `document_sections` once active in-flight Mode B personalization jobs stop (`<= 24h`).
-  5. **Existing derived lessons remain intact** using their immutable `baseline_content` / `baseline_sections_json` snapshots, setting `lessons.document_id = NULL` and `lessons.source_document_deleted_at = now()` (UI displays *"Source document deleted"* badge).
+  5. **Existing derived lessons & re-personalization rules:**
+     - **Can re-personalize:** Any existing Mode B lesson whose immutable snapshot (`baseline_content` and `baseline_sections_json`) was **already populated before deletion** remains readable and **can be re-personalized** (`source_document_deleted_at` set, `document_id = NULL`, UI displays *"Source document deleted"* badge).
+     - **Must fail:** Creating a **new** Mode B lesson from a deleted document (`POST /api/v1/lessons/from-document` → `404 NOT_FOUND`); re-personalizing a Mode B lesson whose snapshot was **never populated** before source deletion (`409 CONFLICT` / `SOURCE_DOCUMENT_DELETED`); re-personalizing a deleted lesson (`lessons.deleted_at IS NOT NULL` → `404 NOT_FOUND`); or re-personalizing while another active job exists for that lesson (`409 CONFLICT`).
 - **Delete Lesson (`DELETE /api/v1/lessons/{id}`):** Immediately removes user access and cascades deletion of **all derived data** for that lesson (`personalized_versions`, `validation_results`, `feedback`, `learning_progress`, `agent_runs`, and related `workflow_jobs`).
 - **Delete Account:** Immediately revokes all sessions, cancels active jobs, blocks login, and after optional recovery window (default `30d`, or immediate upon explicit request per final legal policy) hard-deletes/purges **all** user data: `documents` + object binaries, `document_sections`, **and all derived content** (`lessons`, snapshots, versions, validation results, feedback, progress, agent runs, workflow jobs).
 
@@ -459,3 +468,22 @@ erDiagram
 - **`DEC-06`:** Approve `workflow_jobs` table (and confirm polymorphic `resource_id` vs. exclusive-arc nullable FK columns).
 - **`DEC-10`:** Approve exact retention/purge windows, account deletion grace period (`0d` immediate vs `30d` recovery), Neon backup/PITR retention window, and `source_document_deleted_at` snapshot-preservation behavior.
 - **Consent Tracking (`NFR-PRIV-05`):** Approve storage design for versioned AI-processing consent timestamps prior to Phase 3/4.
+
+---
+
+## 8. Foreign-Key Dependency Ordering in Database Migrations
+
+Alembic migrations **must** create tables and deferred constraints in topological dependency order (and drop in **exact reverse order** on `downgrade()`):
+
+| Tier | Tables / Constraints (`upgrade()` Order) | Dependencies Satisfied |
+| --- | --- | --- |
+| **0. Enums** | All PostgreSQL enum types (`user_role`, `user_status`, ..., `job_type`) | Independent |
+| **1. Root** | `users`, `email_otp_challenges` *(if `DEC-01` approved)* | None (`email_otp_challenges` matches by normalized `email`, no FK) |
+| **2. User-Scoped** | `auth_accounts`, `sessions`, `auth_audit_logs` *(if `DEC-01`)*, `learner_profiles`, `documents` | Reference `users` only *(note: auth tables in `BACK-04B` gated on `DEC-03`)* |
+| **3. Source & Lesson** | `document_sections`, `lessons` | Reference `documents` / `users` (composite FK `(document_id, owner_user_id)`) |
+| **4. Versions & Feedback** | `personalized_versions` (**without** `created_by_agent_run_id` FK initially), `feedback`, `learning_progress` | Reference `lessons` / `personalized_versions` |
+| **5. Telemetry, Validation & Jobs** | `agent_runs`, `validation_results`, `workflow_jobs` *(if `DEC-06` approved)* | Reference `lessons`, `feedback`, `personalized_versions`, `agent_runs`, `users` |
+| **6. Deferred FK (`ALTER TABLE`)** | `ALTER TABLE personalized_versions ADD CONSTRAINT fk_pv_created_by_agent_run FOREIGN KEY (created_by_agent_run_id) REFERENCES agent_runs(id) ON DELETE SET NULL` | Resolves the 3-table DDL cycle (`personalized_versions → agent_runs → feedback → personalized_versions`) cleanly |
+
+- **`downgrade()` Order:** Drop `fk_pv_created_by_agent_run` first → Tier 5 → Tier 4 → Tier 3 → Tier 2 → Tier 1 → Tier 0 enums.
+- **Note:** `DEC-03` gates finalizing auth-table migrations (`BACK-04B`); `DEC-06` gates `workflow_jobs` (`BACK-04A`). Row-level cycle safety holds because `feedback_agent` rows (`feedback_id IS NOT NULL`) never create `personalized_versions`.

@@ -46,7 +46,7 @@ flowchart TD
 ```
 
 ### 1.2 Workflow B — Feedback Analysis Workflow (`feedback_graph`)
-Triggered independently *after* a learner submits feedback on an existing lesson version. Explicit user confirmation is a **transactional API/service operation**, never an autonomous agent action.
+Triggered independently *after* a learner submits feedback on an existing lesson version. Submitting feedback immediately saves the `feedback` row (`recommendation_status = 'none'`, `recommended_changes = NULL`) and returns `202 Accepted` with an `analysis_job: AsyncJobResponse` (`job_type = 'feedback_analysis'`). Explicit user confirmation is a **transactional API/service operation**, never an autonomous agent action.
 
 ```mermaid
 flowchart TD
