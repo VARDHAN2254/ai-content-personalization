@@ -1,0 +1,132 @@
+"""Independent LangGraph skeletons for personalization_graph and feedback_graph."""
+
+from typing import Literal, TypedDict
+from uuid import UUID
+
+from langgraph.graph import END, START, StateGraph
+
+from app.agents.schemas import (
+    AdaptationOutput,
+    DeliveryOutput,
+    FeedbackAnalysisOutput,
+    PreferenceAnalysisOutput,
+    SourceType,
+    ValidationOutput,
+)
+
+MAX_VALIDATION_REVISIONS = 1
+
+
+class PersonalizationState(TypedDict, total=False):
+    """State passed across Workflow A (personalization_graph) nodes."""
+
+    workflow_run_id: UUID
+    lesson_id: UUID
+    source_type: SourceType
+    revision_count: int
+    workflow_step: str
+    preference: PreferenceAnalysisOutput
+    baseline_ready: bool
+    draft: AdaptationOutput
+    validation: ValidationOutput
+    delivery: DeliveryOutput
+    terminal_status: Literal["completed", "failed", "timed_out", "cancelled"]
+    error_code: str | None
+
+
+class FeedbackState(TypedDict, total=False):
+    """State passed across Workflow B (feedback_graph) — strictly independent."""
+
+    workflow_run_id: UUID
+    lesson_id: UUID
+    feedback_id: UUID
+    difficulty_rating: int
+    clarity_rating: int
+    usefulness_rating: int
+    written_feedback: str | None
+    analysis: FeedbackAnalysisOutput
+    terminal_status: Literal["completed", "failed"]
+
+
+def route_after_validation(
+    state: PersonalizationState,
+) -> Literal["deliver", "revise", "fail"]:
+    """Strict non-downgrade gate: failed validation NEVER converts to passed_with_warnings."""
+    validation = state.get("validation")
+    if validation is None:
+        return "fail"
+    if validation.overall_status in {"passed", "passed_with_warnings"}:
+        return "deliver"
+    if validation.safety_block:
+        return "fail"
+    if state.get("revision_count", 0) < MAX_VALIDATION_REVISIONS:
+        return "revise"
+    return "fail"
+
+
+def _stub_step(step_name: str):  # type: ignore[no-untyped-def]
+    def _node(state: PersonalizationState) -> PersonalizationState:
+        return {**state, "workflow_step": step_name}
+
+    return _node
+
+
+def _revise_node(state: PersonalizationState) -> PersonalizationState:
+    return {
+        **state,
+        "workflow_step": "revising",
+        "revision_count": state.get("revision_count", 0) + 1,
+    }
+
+
+def _fail_node(state: PersonalizationState) -> PersonalizationState:
+    return {
+        **state,
+        "workflow_step": "failed",
+        "terminal_status": "failed",
+        "error_code": "VALIDATION_FAILED",
+    }
+
+
+def _deliver_node(state: PersonalizationState) -> PersonalizationState:
+    return {**state, "workflow_step": "delivering", "terminal_status": "completed"}
+
+
+def _feedback_analyze_node(state: FeedbackState) -> FeedbackState:
+    """Placeholder node implemented in Phase 6 (never mutates learner_profiles)."""
+    return {**state, "terminal_status": "completed"}
+
+
+def build_personalization_graph():  # type: ignore[no-untyped-def]
+    """Compile Workflow A skeleton (Mode A & Mode B shared pipeline)."""
+    graph = StateGraph(PersonalizationState)
+    graph.add_node("preference_agent", _stub_step("analyzing_preferences"))
+    graph.add_node("prepare_baseline", _stub_step("preparing_baseline"))
+    graph.add_node("adaptation_agent", _stub_step("adapting"))
+    graph.add_node("validation_agent", _stub_step("validating"))
+    graph.add_node("revise", _revise_node)
+    graph.add_node("delivery_agent", _deliver_node)
+    graph.add_node("fail", _fail_node)
+
+    graph.add_edge(START, "preference_agent")
+    graph.add_edge("preference_agent", "prepare_baseline")
+    graph.add_edge("prepare_baseline", "adaptation_agent")
+    graph.add_edge("adaptation_agent", "validation_agent")
+    graph.add_conditional_edges(
+        "validation_agent",
+        route_after_validation,
+        {"deliver": "delivery_agent", "revise": "revise", "fail": "fail"},
+    )
+    graph.add_edge("revise", "adaptation_agent")
+    graph.add_edge("delivery_agent", END)
+    graph.add_edge("fail", END)
+    return graph.compile()
+
+
+def build_feedback_graph():  # type: ignore[no-untyped-def]
+    """Compile independent Workflow B skeleton (feedback_graph)."""
+    graph = StateGraph(FeedbackState)
+    graph.add_node("feedback_agent", _feedback_analyze_node)
+    graph.add_edge(START, "feedback_agent")
+    graph.add_edge("feedback_agent", END)
+    return graph.compile()

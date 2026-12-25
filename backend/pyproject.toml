@@ -1,0 +1,50 @@
+[project]
+name = "ai-content-personalization-backend"
+version = "0.1.0"
+description = "Backend API and multi-agent AI orchestration for the Multi-Agent AI Content Personalization Engine."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.168.4",
+    "uvicorn==0.58.0",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "langgraph==1.3.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "httpx==0.29.0",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
+    "bandit==1.9.4",
+    "pip-audit==2.10.1",
+    "pyyaml==6.0.5",
+    "jsonschema==4.26.0",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+files = ["app", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -q"
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv"]
