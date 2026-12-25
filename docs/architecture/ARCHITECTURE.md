@@ -3,9 +3,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.0.0-draft |
+| Document Version | 1.1.0-draft |
 | Architectural Style | Modular Monolith (8-Layer Separation) |
-| Status | Awaiting Human Approval |
+| Status | Awaiting Human Approval (`DEC-03` Auth & `DEC-06` Job Runner Pending) |
 
 ---
 
@@ -127,25 +127,68 @@ ai-content-personalization/
 
 ## 5. Key Cross-Cutting Flows
 
-### 5.1 Authentication & CSRF Request Flow
-1. Browser loads app and calls `GET /api/v1/auth/csrf` to obtain a CSRF token paired with a signed/cookie-bound token (double-submit pattern).
-2. Login occurs via Google OIDC (`/auth/google/start` → `/auth/google/callback`) or Email OTP (`/auth/otp/request` → `/auth/otp/verify`).
-3. Backend creates a row in `sessions` storing the **SHA-256 hash** of a cryptographically random opaque session token (`secrets.token_urlsafe(32)`), and sends the raw token only inside an `HttpOnly`, `Secure`, `SameSite=Lax` cookie (`__Host-session` in HTTPS prod; configurable dev cookie on `localhost` HTTP).
-4. Every protected request looks up the session hash, verifies expiry/revocation/user status (`active`), checks `email_verified_at` where required, and loads the user's `role`.
-5. State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) verify `X-CSRF-Token` matches the session/CSRF cookie token (plus `Origin`/`Referer` check).
+### 5.1 Authentication, Session Lifecycle & Context-Specific CSRF Flow
 
-### 5.2 Shared Lesson Personalization Execution Flow (Async-Safe)
-1. Client submits `POST /api/v1/lessons/topic` (Mode A) or `POST /api/v1/lessons/from-document` (Mode B).
-2. API validates input, enforces ownership & per-user quota, creates `lessons` row (`workflow_status = 'pending'`) and returns `202 Accepted` with `lesson_id` and status polling URL.
-3. Workflow execution runs via approved async strategy (`DEC-06` — recommended: PostgreSQL-backed durable job runner within the monolith, avoiding premature Redis/Celery infrastructure).
-4. Worker runs LangGraph pipeline, updating `workflow_status` at each milestone, persisting `baseline_content` (Mode A) or reading `document_sections` (Mode B), recording every `agent_runs` and `validation_results` entry, and storing the immutable `personalized_versions` snapshot.
-5. Frontend polls `GET /api/v1/lessons/{lesson_id}/status` with backoff until terminal state (`completed`, `failed`, `timed_out`, `cancelled`).
+> **Pending Decision (`DEC-03`):** The self-managed session/OTP architecture described below represents Option (A) and remains pending final approval of this document.
 
-### 5.3 Error Handling & Correlation IDs
+- **Public Metadata ID vs. Secret Session Token:**
+  - `sessions.id` (UUID) is a **non-secret public handle** (`session_handle_id` in API) used solely for listing and revoking an owner's own sessions (`DELETE /api/v1/auth/sessions/{session_handle_id}`). It **never** authenticates a request and is **never** accepted as a credential.
+  - The **secret session token** (`secrets.token_urlsafe(32)`, 256-bit CSPRNG) is transmitted **exclusively** via an `HttpOnly`, `Secure` (staging/prod), `SameSite=Lax` cookie (`__Host-session` in HTTPS prod; `dev_session` in local HTTP dev). It is **never** returned in JSON bodies, URLs, or `localStorage`, and only its SHA-256 hash (`sessions.token_hash`) is persisted in PostgreSQL.
+
+- **Session Rotation, Expiration & Revocation:**
+  1. **Rotation:** Issue a fresh secret session token and a fresh session-bound CSRF token (immediately revoking the superseded session row) on initial login (`google_oidc` or `email_otp`), email verification elevation, explicit account linking, role/privilege change, account recovery completion, and periodic active rotation (`12h`).
+  2. **Expiration:** Idle timeout `24 hours` (sliding `last_seen_at`, throttled to avoid excess DB writes); absolute lifetime `7 days` (hard non-extendable cap).
+  3. **Revocation:** Immediate DB revocation (`revoked_at = now()`) and cookie clearance on logout, individual session deletion, `revoke-all`, admin suspension, account recovery, or account deletion.
+  4. **Prod Cookie & Proxy Rules:** Host-only `__Host-session` / `__Host-csrf` (`Path=/`, no `Domain`, `Secure`, `SameSite=Lax`) and `__Host-oidc_flow` (`Path=/api/v1/auth/google`, `Max-Age=600`). Parse `X-Forwarded-*` only from explicit `TRUSTED_PROXY_CIDRS`; prefer same-registrable-site deployment (`DEC-14`) over `SameSite=None`.
+
+- **CSRF Protection (Context-Specific):**
+  1. **Google OIDC Redirects (`GET /auth/google/start`, `GET /auth/google/callback`):** Cannot carry custom headers; protected by single-use CSPRNG `state` + `nonce` + PKCE (`S256`) bound to a short-lived (`10 min`) `HttpOnly`, `Secure`, `SameSite=Lax` pre-auth flow cookie, verified in constant time against an exact registered redirect URI allowlist. Account-linking (`intent=link`) additionally requires an active authenticated session and `Origin` check.
+  2. **Pre-Authentication OTP Endpoints (`POST /auth/otp/request`, `POST /auth/otp/verify`):** No session exists yet; protected by a short-lived (`15–30 min`) pre-auth double-submit CSRF cookie + `X-CSRF-Token` header (`GET /api/v1/auth/csrf`), strict `Origin` allowlist check (`Referer` fallback only if `Origin` absent), `application/json` content-type enforcement, and strict IP + email rate limits.
+  3. **Authenticated State-Changing APIs (`POST`, `PUT`, `PATCH`, `DELETE`, including `logout`):** Protected by a **session-bound CSRF token** hashed in `sessions.csrf_token_hash`, verified in constant time against the `X-CSRF-Token` request header (plus strict `Origin` check and content-type enforcement). On login the pre-auth CSRF token is rotated; on logout/revocation it is invalidated and cleared.
+
+### 5.2 Authorization Boundaries (Learner vs. Admin)
+- **Least-Privilege Default:** Under proposed `DEC-11` Option (A), `admin` access covers operational/security metadata only (`admin/health`, redacted `auth_audit_logs`, aggregated `ai-usage`, `AdminUserSummary`, and restricted account suspend/reactivate). **Admins have zero default access to other users' private documents, extracted sections, lessons, diffs, feedback bodies, or profiles.**
+- Every user-scoped resource query enforces `owner_user_id == current_user.id` and returns `404` on mismatch. Every `/api/v1/admin/*` route enforces `role == 'admin'` and returns `403` (audited) for learners.
+
+### 5.3 Asynchronous Job Processing (PostgreSQL-Backed Runner — Proposed `DEC-06` Option B)
+Two independent async/background pipelines exist: **Content Personalization** (`personalization_graph`, plus optional async document extraction) and **Feedback Analysis** (`feedback_graph`, triggered separately upon feedback submission).
+
+```text
+API POST (Idempotency-Key)
+   │  atomic INSERT workflow_jobs (status='queued')
+   ▼
+202 Accepted (Canonical AsyncJobResponse)
+   │
+Worker Pool (SELECT ... FOR UPDATE SKIP LOCKED)
+   │  set status='running', locked_by, lease_token, lease_expires_at, attempt_count++
+   ├─► Heartbeat renews lease_expires_at every 30s (checks cancel_requested_at)
+   ├─► Executes isolated subprocess parser (for doc extraction) or LangGraph pipeline
+   ├─► Compare-and-swap commit (WHERE id=:id AND lease_token=:tok)
+   └─► Terminal state: completed | failed | timed_out | cancelled
+```
+
+- **Atomic Job Claiming:** Workers claim due jobs (`status IN ('queued','retry_scheduled') AND run_after <= now()`) with `SELECT ... FOR UPDATE SKIP LOCKED`, immediately committing `running` status, `locked_by`, unique `lease_token`, and `lease_expires_at` (`150s`).
+- **Worker Leases & Heartbeat:** Active workers renew `lease_expires_at` every `30s`. Every state update and final write performs compare-and-swap on `lease_token` so a stalled/zombie worker can never overwrite a reclaimed job.
+- **Crash Recovery:** Periodic sweeper reclaims jobs where `status = 'running' AND lease_expires_at < now()`, resetting to `retry_scheduled` (with backoff) if `attempt_count < max_attempts`, or marking `timed_out` / `failed` (`WORKER_LEASE_EXPIRED`) otherwise.
+- **Retry Limits:** Transient infrastructure failures allow up to `max_attempts = 3` (`1` initial + `2` retries, exponential backoff `5s`, `20s` + jitter). Content validation revisions are separate (`max 1` revision within one attempt). Non-retryable errors (`VALIDATION_FAILED`, `INVALID_DOCUMENT`, `QUOTA_EXCEEDED`, `CANCELLED`) never retry.
+- **Idempotency:** Mutating async `POST` endpoints accept/enforce `Idempotency-Key` scoped uniquely to `(owner_user_id, job_type, idempotency_key)` (24h window) with `request_payload_hash` (SHA-256) verification; duplicate identical requests return the existing `job_id`, while conflicting payload reuse returns `422 IDEMPOTENCY_KEY_CONFLICT`.
+- **Feedback Traceability (Acyclic):** Workflow B links `agent_runs.feedback_id` → `feedback.id` (composite `(feedback_id, lesson_id)` FK, zero circular FK back from `feedback`).
+- **Document Deletion & Snapshots:** Mode B copies normalized baseline text into `lessons.baseline_content`/`baseline_sections_json`. Deleting a document immediately soft-deletes it, cancels queued extraction, and purges the binary and `document_sections` within `24h`, while existing derived lessons retain immutable snapshots (`source_document_deleted_at` set, `document_id` set `NULL`). Deleting a lesson or account cascades derived content.
+- **Cancellation:** `POST /api/v1/jobs/{job_id}/cancel` sets `cancel_requested_at`. Queued jobs cancel immediately; running jobs check cancellation between graph nodes and before final commit, exiting cleanly as `cancelled` with zero partial versions.
+- **Duplicate Execution Prevention:** Enforced by `FOR UPDATE SKIP LOCKED`, `lease_token` CAS, partial unique index preventing multiple active jobs per `(resource_type, resource_id, job_type)`, and `UNIQUE (lesson_id, version_number)` on `personalized_versions`.
+- **Least-Privilege Worker Isolation:** Workers run without OAuth, email/OTP-pepper, or admin secrets and use a scoped DB posture (no write access to `users`, `auth_accounts`, `sessions`, `email_otp_challenges`, or `learner_profiles`). LLM calls strip direct PII before sending to external providers (`DEC-02`).
+
+### 5.4 Document Parsing Isolation & Resource Limits
+- Untrusted `PDF` (`PyMuPDF`), `DOCX` (`python-docx`), and `TXT` parsing executes in a **dedicated isolated worker subprocess/sandbox** with minimal environment variables (**no DB credentials, no LLM API keys, no object-storage write credentials**). Parent exchanges bounded bytes/JSON over IPC only.
+- Resource limits (`DEC-07` proposed defaults): `10 MB` PDF/DOCX, `2 MB` TXT, `50` PDF pages, `200,000` extracted chars, **`10s` CPU limit**, `256–512 MB` RSS memory cap (cgroups/`RLIMIT_AS` in Linux containers), `15s` wall-clock timeout, **restricted filesystem (`noexec`, read-only input, isolated per-job temp dir)**, **no outbound/inbound network access**, max `2` concurrent parse jobs per user, and guaranteed temp-dir deletion in `finally` plus orphan sweeper.
+- DOCX zip-bomb/XXE guards: max `500` entries, max `25 MB` total / `10 MB` single entry uncompressed, max `50:1` compression ratio, reject macros (`vbaProject.bin`), nested archives, and DTD/external entities.
+
+### 5.5 Error Handling, Health Endpoints & Correlation IDs
 - Middleware assigns `X-Request-ID` (`req_<ulid>`) to every request and echoes it in response headers and structured logs.
-- All errors return the standard JSON envelope defined in `API_CONTRACTS.md` without stack traces, SQL snippets, secrets, or raw LLM responses.
+- All errors return the standard JSON envelope defined in [`API_CONTRACTS.md`](./API_CONTRACTS.md) without stack traces, SQL snippets, secrets, or raw LLM responses.
+- Health endpoints (`/api/v1/health/live`, `/api/v1/health/ready`, `/api/v1/admin/health`) share a single canonical response shape (`status`, `timestamp`, optional `checks` and admin-only `metrics`).
 
-### 5.4 Diff Computation Architecture
+### 5.6 Diff Computation Architecture
 - Diffs are computed **deterministically** on normalized text/Markdown blocks (e.g., Python `difflib` / structured block-and-word diff returned as JSON ops: `equal`, `insert`, `delete`, `replace`).
 - Frontend renders diff segments strictly as React text nodes (no `dangerouslySetInnerHTML`), guaranteeing XSS safety.
 
