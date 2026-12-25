@@ -3,18 +3,24 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.1.0-draft |
-| Status | Awaiting Human Approval |
+| Document Version | 1.2.0-draft |
+| Status | Awaiting Human Approval (recommendations are not approved) |
 
 ---
 
-## 1. Global Definition of Done (Applies to Every Feature)
+## 1. Global Definition of Done & Verification Mode Key
 - Requirement IDs and acceptance criteria below are satisfied with verifiable evidence.
 - Architecture and layer boundaries in `ARCHITECTURE.md` are respected.
 - Automated tests pass (never fabricated); authorization negative tests pass for protected resources.
 - No secrets committed or logged; dependency additions are justified, maintained, and locked.
 - Relevant docs/contracts updated; CI passes; human review complete.
 - **Additional AI Done Criteria:** Output matches schema; learning objectives preserved; `validation_results` and `agent_runs` recorded; failure/timeout/retry behavior tested; token usage logged; limitations documented.
+
+| Verification Mode | Meaning |
+| --- | --- |
+| **Automated (CI)** | Executed deterministically on every PR to `main` using offline mocks & ephemeral PostgreSQL 16 (see [`TEST_STRATEGY.md`](../testing/TEST_STRATEGY.md) §2.1, §5). |
+| **Automated (Staging)** | Opt-in automated drills against isolated staging resources (storage deletion, backup restore, rollback, secret rotation). |
+| **Manual / Human-Reviewed** | Requires explicit human verification (screen-reader a11y audit, dual-reviewer Golden-Set grading, red-team prompt-injection review, DPA/privacy sign-off, production go-live approval). |
 
 ---
 
@@ -45,12 +51,12 @@
 | ID | Linked FR | Given / When / Then Criterion |
 | --- | --- | --- |
 | `AC-GEN-01` | `FR-GEN-01`–`03` | **Given** a valid topic request with `Idempotency-Key`, **when** Mode A runs, **then** API returns `202` with canonical `AsyncJobResponse`, baseline content is saved first, followed by Preference → Adaptation → Validation → Delivery steps, persisting `personalized_versions` (`v1`), `agent_runs`, and `validation_results` sharing the same `workflow_run_id`. Repeating the same `Idempotency-Key` with identical payload returns the existing `job_id`; reusing it with a different payload returns `422 IDEMPOTENCY_KEY_CONFLICT`. |
-| `AC-GEN-02` | `FR-GEN-04` | **Given** a personalized draft failing a **blocking (`error`-severity)** validation check (invalid schema, missing required objective, safety/canary leak, invalid Mode B section index, `source_consistency_score < 0.75`, or high-severity unsupported claim), **when** validation runs, **then** safety/canary leaks fail immediately (`0` retries); other retryable failures trigger at most **1** revision retry. If still `failed`, `overall_status` **remains `failed` (never auto-converted to `passed_with_warnings`)** and no published `personalized_versions` row is committed. |
+| `AC-GEN-02` | `FR-GEN-04` | **Automated (CI):** **Given** a personalized draft failing a **blocking (`error`-severity)** validation check (invalid schema, missing required objective, safety/canary leak, invalid Mode B section index, `source_consistency_score < 0.75`, or high-severity unsupported claim), **when** validation runs, **then** safety/canary leaks fail immediately (`0` retries); other retryable failures trigger at most **1** revision retry (`revision_count <= 1`). If still `failed`, `overall_status` **remains `failed` (never auto-converted to `passed_with_warnings`)**, no published `personalized_versions` row is committed, and only sanitized diagnostic metadata is saved/returned (`VALIDATION_FAILED` — zero unsafe/rejected draft content exposed to learners). |
 | `AC-GEN-03` | `FR-GEN-06` | **Given** an existing lesson with `v1`, **when** the learner updates preferences and triggers re-personalization, **then** `v2` is created while `v1` and baseline content remain unchanged. |
 | `AC-GEN-04` | `FR-GEN-07` | **Given** a simulated LLM timeout or provider error, **when** the workflow executes, **then** transient errors retry up to `max_attempts = 3` with backoff before terminating cleanly in `timed_out` or `failed` status with a safe user-facing error message and zero leaked prompts/keys/stack traces. |
 | `AC-GEN-05` | `NFR-COST-01` | **Given** any completed AI agent run, **when** inspecting `agent_runs`, **then** `model_id`, `input_tokens`, `output_tokens`, `latency_ms`, and `estimated_cost_usd` are populated (or `0` for deterministic agents/mocks). |
-| `AC-GEN-06` | `NFR-REL-01`, `03` | **Given** two workers polling simultaneously or a worker crashing mid-run, **when** lease expires, **then** `SKIP LOCKED` prevents duplicate concurrent claiming, sweeper recovers stale jobs, `lease_token` CAS blocks zombie writes, and `POST /jobs/{id}/cancel` exits cleanly as `cancelled` with zero partial versions. |
-| `AC-GEN-07` | `FR-GEN-04`, `DOC-08` | **Given** the Golden Set evaluation run, **when** scored against `AGENT_WORKFLOW.md` Section 4 thresholds, **then** output validity/safety is `100%`, explicit objectives mapped `100%` (mean `>= 0.90`), Mode B source indices `100%` valid (mean `>= 0.90`), `0` high-severity unsupported claims (`< 5%` ratio), difficulty mean `>= 0.80`, and `>= 90%` within `±25%` length band. |
+| `AC-GEN-06` | `NFR-REL-01`, `03` | **Automated (CI):** **Given** two workers polling simultaneously, a worker crashing mid-run, or a DB commit failure after `Adaptation`, **when** lease expires or transaction rolls back, **then** `SKIP LOCKED` prevents duplicate concurrent claiming, sweeper recovers stale jobs, `lease_token` CAS blocks zombie writes, `lessons.current_version_number` is unchanged with zero partial/orphan versions, earlier `agent_runs` remain traceable via `workflow_run_id`, and `POST /jobs/{id}/cancel` exits cleanly as `cancelled`. |
+| `AC-GEN-07` | `FR-GEN-04`, `DOC-08` | **Automated + Human-Reviewed (Phase 4/7):** **Given** the versioned, human-reviewed Golden Set evaluation run (`≥20%` dual-reviewer spot audit, `≥85%` agreement target), **when** scored against `AGENT_WORKFLOW.md` §4 thresholds, **then** output validity/safety is `100%`, explicit objectives mapped `100%` (mean `>= 0.90`), Mode B source indices `100%` valid (mean `>= 0.90`), `0` high-severity unsupported claims (`< 5%` ratio), difficulty mean `>= 0.80`, and `>= 90%` within `±25%` length band. |
 
 ### 2.4 Document Processing — Mode B (`AC-DOC`)
 | ID | Linked FR | Given / When / Then Criterion |
@@ -68,7 +74,7 @@
 | `AC-FBK-01` | `FR-FBK-01`–`02` | **Given** valid ratings (`1`–`5`) and written feedback on the learner's own lesson/version (enforced by composite DB FK), **when** submitted, **then** feedback is saved independently of Workflow A, Feedback Workflow B (`feedback_graph`) executes with `agent_runs.feedback_id` pointing to the feedback row (acyclic FK), and any proposed preference change is stored as `pending_review`. A Feedback Agent failure never invalidates the saved feedback row or lesson version. |
 | `AC-FBK-02` | `FR-FBK-03` | **Given** the Feedback Agent recommends changing `learning_level` from `beginner` to `advanced`, **when** the learner has not yet confirmed, **then** `learner_profiles.learning_level` remains `beginner`. |
 | `AC-FBK-03` | `FR-FBK-04` | **Given** a `pending_review` recommendation, **when** the learner calls `respond` with `accept`, **then** `learner_profiles` updates atomically and status becomes `accepted`; `dismiss` leaves profile unchanged and sets `dismissed`. |
-| `AC-DIFF-01` | `FR-DIFF-01`–`02` | **Given** a lesson with baseline and personalized content, **when** opening Diff Viewer, **then** side-by-side comparison renders added, removed, and modified segments with accessible text labels/markers (not color alone). |
+| `AC-DIFF-01` | `FR-DIFF-01`–`02` | **Automated (CI) + Manual Screen-Reader Audit:** **Given** a lesson with baseline and personalized content, **when** opening Diff Viewer, **then** side-by-side comparison renders added, removed, and modified segments with accessible text labels/markers (not color alone), passing automated `axe` checks and manual keyboard/screen-reader review prior to Phase 6/7 sign-off. |
 | `AC-DIFF-02` | `FR-DIFF-03` | **Given** content containing `<script>alert(1)</script>` or HTML event handlers, **when** rendered in Lesson Viewer or Diff Viewer, **then** it displays safely as escaped text and never executes script. |
 
 ### 2.6 Administration (`AC-ADM`)

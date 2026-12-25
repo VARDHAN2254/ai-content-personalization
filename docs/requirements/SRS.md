@@ -3,9 +3,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.1.0-draft |
+| Document Version | 1.2.0-draft |
 | Phase | Phase 1 — Requirements & Architecture |
-| Status | Awaiting Human Approval |
+| Status | Awaiting Human Approval (recommendations are not approved) |
 | Repository | `VARDHAN2254/ai-content-personalization` (private GitHub repo initialized; branch protection pending) |
 
 ---
@@ -77,7 +77,7 @@ The platform is a web-based AI educational application that dynamically personal
 | `FR-GEN-01` | Accept validated educational topic input (title/topic prompt, optional sub-goals, optional override preferences) for Mode A. | Must | Length-bounded, sanitized |
 | `FR-GEN-02` | Generate and persist immutable baseline content for Mode A before personalization runs. | Must | Used as comparison source in Diff Viewer |
 | `FR-GEN-03` | Execute the shared personalization and validation workflow (`Preference Analysis → Adaptation → Validation → Delivery`) after each mode's distinct preparation stage (see Section 2.3.1). | Must | Bounded retries, timeouts, token/cost caps |
-| `FR-GEN-04` | Validate personalized content using deterministic checks first and optional AI-assisted rubric evaluation against measurable criteria (Section 2.3.2); persist structured validation results. | Must | Explicitly does not claim guaranteed factual correctness |
+| `FR-GEN-04` | Validate personalized content using deterministic checks first and optional AI-assisted rubric evaluation against measurable criteria (Section 2.3.2); persist sanitized validation diagnostics without exposing unsafe or invalid draft content to learners. | Must | Explicitly does not claim guaranteed factual correctness |
 | `FR-GEN-05` | Persist lessons, immutable personalized versions, agent run telemetry (without secrets/internal prompts), and workflow status. | Must | Ownership-scoped |
 | `FR-GEN-06` | Maintain full content version history per lesson and support re-personalization to produce a new version without overwriting prior versions. | Must | Tracks `version_number` and preference snapshot |
 | `FR-GEN-07` | Expose safe asynchronous workflow status tracking (`pending` → `completed`/`failed`/`timed_out`/`cancelled`) and actionable non-sensitive error messages (see Section 2.3.3). | Must | Never leaks stack traces or raw LLM errors |
@@ -112,7 +112,7 @@ The following baseline thresholds apply to automated validation (`FR-GEN-04`, `F
 Because document extraction and multi-agent personalization can exceed typical HTTP request timeouts, execution must follow durable asynchronous semantics returning the canonical `AsyncJobResponse` (`202 Accepted`; exact queue/worker technology remains pending `DEC-06`, recommended: PostgreSQL-backed durable runner):
 
 1. **Persistence & Atomic Claiming:** Accepting an async request persists a durable job record (`queued`) with `Idempotency-Key` deduplication (`(owner_user_id, job_type, idempotency_key)`, 24h window). Workers claim due jobs atomically via `SELECT ... FOR UPDATE SKIP LOCKED`, immediately setting `running`, `locked_by`, unique `lease_token`, and `lease_expires_at` (`150s`). State survives process restarts.
-2. **Worker Leases, Heartbeat & Recovery:** Active workers renew `lease_expires_at` every `30s` and perform compare-and-swap updates on `lease_token`. A sweeper recovers jobs whose lease expired: re-queuing as `retry_scheduled` (with backoff) if `attempt_count < max_attempts`, or marking `timed_out`/`failed` (`WORKER_LEASE_EXPIRED`). Atomic transactions and unique indexes (`(lesson_id, version_number)` and partial active-job index per `(lesson_id, job_type)`) prevent duplicate execution or partial versions.
+2. **Worker Leases, Heartbeat & Recovery:** Active workers renew `lease_expires_at` every `30s` and perform compare-and-swap updates on `lease_token`. A sweeper recovers jobs whose lease expired: re-queuing as `retry_scheduled` (with backoff) if `attempt_count < max_attempts`, or marking `timed_out`/`failed` (`WORKER_LEASE_EXPIRED`). Atomic transactions and unique indexes (`(lesson_id, version_number)` and partial active-job index per `(resource_type, resource_id, job_type)`) prevent duplicate execution or partial versions.
 3. **Retries:** Separate **transient infrastructure retries** (`max_attempts = 3`, i.e., `1` initial + `2` retries, exponential backoff + jitter) from **validation-triggered content revision retries** (`max 1` revision per attempt). Non-retryable errors (`VALIDATION_FAILED`, `INVALID_DOCUMENT`, `QUOTA_EXCEEDED`, `CANCELLED`) never retry. Infinite loops are prohibited.
 4. **Cancellation & Failure Handling:** Owner cancellation (`POST /api/v1/jobs/{job_id}/cancel`) cancels queued jobs immediately or sets `cancel_requested_at` checked by running workers between nodes and before commit (zero partial versions). Terminal states (`completed`, `failed`, `timed_out`, `cancelled`) persist safe error codes/messages (no stack traces, prompts, or raw provider payloads) and preserve any prior valid lesson versions.
 
@@ -163,7 +163,7 @@ Because document extraction and multi-agent personalization can exceed typical H
 | `NFR-SEC-02` | Security | Server-side authorization & ownership checks on 100% of user-scoped resources; IDOR tests mandatory. | 0 unauthorized access findings |
 | `NFR-SEC-03` | Security | Strict input validation via Pydantic (backend) and schema/UX validation (frontend); parameterized SQL via SQLAlchemy. | No raw SQL interpolation |
 | `NFR-SEC-04` | Security | CSP, HSTS (prod), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Frame-Options: DENY`, strict CORS allowlist. | Verified in integration tests |
-| `NFR-SEC-05` | Security | Rate limiting on auth/OTP, uploads, and AI generation endpoints. | Configurable per-route quotas |
+| `NFR-SEC-05` | Security | Distributed/cross-worker rate limiting on auth/OTP, uploads, and AI generation endpoints (`DEC-16`). | Configurable per-route quotas; no multi-worker bypass |
 | `NFR-SEC-06` | Security | Layered prompt-injection defense-in-depth (input hygiene, untrusted-data framing, zero privileged tools, strict schema/canary output enforcement, human-in-the-loop). Explicitly acknowledge no probabilistic LLM guarantees 100% immunity. | Tested with adversarial corpus; see [`AGENT_WORKFLOW.md`](../architecture/AGENT_WORKFLOW.md) |
 | `NFR-SEC-07` | Security | Dependency vulnerability scanning, SAST, and lockfile enforcement in CI. | 0 unaddressed Critical CVEs in prod |
 | `NFR-SEC-08` | Security | Never expose internal system prompts, API keys, stack traces, or raw provider errors to clients. | Verified in error-handling tests |
@@ -220,7 +220,7 @@ Because document extraction and multi-agent personalization can exceed typical H
 | Private Cloud Object Storage | S3-compatible / Cloud SDK (TBD) | Requires selection (`DEC-04`) |
 | Google OIDC Provider | OAuth 2.0 / OIDC HTTPS | Requires OAuth client credentials |
 | Transactional Email Provider | HTTPS API / SMTP for OTP | Requires selection (`DEC-05`) |
-| GitHub & GitHub Actions | SCM & CI/CD | Requires repository initialization |
+| GitHub & GitHub Actions | SCM & CI/CD | Private GitHub repo initialized (`VARDHAN2254/ai-content-personalization`); branch protection & CI workflows pending Phase 2 |
 
 ---
 
@@ -258,4 +258,4 @@ Because document extraction and multi-agent personalization can exceed typical H
 
 ## 8. Unresolved Decisions Requiring Human Approval
 
-All decisions referenced above (`DEC-01` through `DEC-15`)—including the pending authentication architecture decision (`DEC-03`, pending review of [`ARCHITECTURE.md`](../architecture/ARCHITECTURE.md)) and asynchronous job processing model (`DEC-06`)—are consolidated with recommended options, alternatives, and risks in [`DEVELOPMENT_ROADMAP.md`](./DEVELOPMENT_ROADMAP.md#3-unresolved-decisions-register-approval-required-before-relevant-phase) and summarized in the Phase 1 approval gate report.
+All decisions referenced above (`DEC-01` through `DEC-15`, plus `DEC-16` added for cross-worker distributed rate limiting)—including the pending authentication architecture decision (`DEC-03`, pending review of [`ARCHITECTURE.md`](../architecture/ARCHITECTURE.md)) and asynchronous job processing model (`DEC-06`)—are consolidated with recommended options, alternatives, and risks in [`DEVELOPMENT_ROADMAP.md`](./DEVELOPMENT_ROADMAP.md#3-unresolved-decisions-register-approval-required-before-relevant-phase) and remain **pending explicit human approval**.

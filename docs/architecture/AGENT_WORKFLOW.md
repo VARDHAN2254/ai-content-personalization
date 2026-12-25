@@ -3,10 +3,10 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.1.0-draft |
+| Document Version | 1.2.0-draft |
 | Orchestrator | LangGraph (`backend/app/workflows/`) |
-| Canonical Schemas | `contracts/agent-schemas/` (Phase 2) |
-| Status | Awaiting Human Approval (`DEC-02`, `DEC-06`, `DEC-08`, `DEC-09`) |
+| Canonical Schemas | `contracts/agent-schemas/` (Phase 2 — `BACK-02B`) |
+| Status | Awaiting Human Approval (`DEC-02`, `DEC-06`, `DEC-08`, `DEC-09` Pending — recommendations are not approved) |
 
 ---
 
@@ -115,7 +115,8 @@ flowchart TD
   - **Strict Status Transition Rule (No Auto-Downgrade):**
     - `passed`: All blocking (`error`-severity) and non-blocking (`warning`-severity) checks pass.
     - `passed_with_warnings`: **All blocking (`error`-severity) checks pass**, and only non-blocking `warning`-severity checks triggered (e.g., slight word-count drift outside `±25%` but within safe min/max bounds, minor heuristic difficulty variance, low-severity optional rubric notes).
-    - `failed`: One or more **blocking (`error`-severity)** checks failed (invalid schema, empty sections, safety/HTML/prompt-canary leak, invalid Mode B `source_section_indices`, unmapped required objective, Mode B `source_consistency_score < 0.75`, or high-severity unsupported factual claim). **A `failed` result must NEVER be converted automatically into `passed_with_warnings` after retries are exhausted.** Safety/canary failures do not retry and terminate immediately as `failed`.
+    - `failed`: One or more **blocking (`error`-severity)** checks failed (invalid schema, empty sections, safety/HTML/prompt-canary leak, invalid Mode B `source_section_indices`, unmapped required objective, Mode B `source_consistency_score < 0.75`, or high-severity unsupported factual claim). **A `failed` result must NEVER be converted automatically into `passed_with_warnings` after retries are exhausted.** Safety/canary failures do not retry and terminate immediately as `failed`. **Failed-run diagnostics** preserve only sanitized metadata (`overall_status`, `attempt_number`, `workflow_run_id`, scores, sanitized `checks[]`, disclaimer) in `validation_results` (`personalized_version_id = NULL`) — unsafe or invalid draft content is **never** delivered to learners.
+  - **`revision_count` Semantics:** `0` = passed initial draft; `1` = revised once after a retryable validation failure and subsequently passed / `passed_with_warnings`. Values `> 1` are prohibited by DB constraint (`CHECK (revision_count BETWEEN 0 AND 1)`).
   - `objective_coverage_score`, `source_consistency_score`, `difficulty_alignment_score` (`0.0`–`1.0`)
   - `checks[]`: `{ check_name, kind: "deterministic"|"ai_assisted", passed, severity: "info"|"warning"|"error", message }`
   - `unsupported_claims[]`: `{ section_index, excerpt, reason, severity: "low"|"high" }`

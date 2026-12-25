@@ -3,10 +3,10 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.1.0-draft |
+| Document Version | 1.2.0-draft |
 | Base Path | `/api/v1` |
-| Canonical Machine Spec | `contracts/openapi.yaml` (to be generated in Phase 2 after approval) |
-| Status | Awaiting Human Approval (`DEC-03` Auth & `DEC-06` Job Runner Pending) |
+| Canonical Machine Spec | `contracts/openapi.yaml` (to be generated in Phase 2 after approval — `BACK-02A`) |
+| Status | Awaiting Human Approval (`DEC-03`, `DEC-06`, `DEC-16` Pending — recommendations are not approved) |
 
 ---
 
@@ -49,7 +49,7 @@
 | `409` | `CONFLICT`, `ACCOUNT_LINK_REQUIRED`, `LAST_ADMIN_PROTECTED`, `RECOMMENDATION_ALREADY_RESOLVED` |
 | `413` | `FILE_TOO_LARGE` |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` |
-| `422` | `VALIDATION_ERROR`, `INVALID_CURSOR`, `IDEMPOTENCY_KEY_CONFLICT` |
+| `422` | `VALIDATION_ERROR`, `VALIDATION_FAILED` (async job safe error code), `INVALID_CURSOR`, `IDEMPOTENCY_KEY_CONFLICT` |
 | `429` | `RATE_LIMITED`, `QUOTA_EXCEEDED` |
 | `500` | `INTERNAL_ERROR` (safe generic message only) |
 | `503` | `SERVICE_UNAVAILABLE`, `DEPENDENCY_NOT_READY` |
@@ -140,8 +140,10 @@ Returned by all async submission (`202 Accepted`), polling, and cancel endpoints
 }
 ```
 - `status`: `queued` | `running` | `retry_scheduled` | `completed` | `failed` | `timed_out` | `cancelled`.
+- `workflow_step` (aligned to `lessons.workflow_status`): `pending` | `analyzing_preferences` | `preparing_baseline` | `adapting` | `validating` | `revising` | `delivering` | `completed` | `failed` | `timed_out` | `cancelled`.
 - `job_type`: `topic_personalization` | `document_personalization` | `re_personalization` | `document_extraction` | `feedback_analysis`.
 - `resource_type`: `lesson` | `document` | `feedback`.
+- **Failed Validation Diagnostics Contract:** When `validation_overall_status == 'failed'`, `result_version_id` remains `null`, `error` carries `{ "code": "VALIDATION_FAILED", "message": "Content did not pass automated safety or quality validation." }`, and `GET /api/v1/lessons/{lesson_id}` exposes `latest_validation_summary` containing **sanitized diagnostic metadata only** (`overall_status`, `attempt_number`, `workflow_run_id`, scores, sanitized `checks[]`, disclaimer). **Unsafe or invalid rejected draft bodies, raw HTML/script snippets, and prompt-canary text are never returned to learners.**
 - `Idempotency-Key` conflicts (same key, different canonical `request_payload_hash` within 24h) return `422 IDEMPOTENCY_KEY_CONFLICT`.
 - `POST /api/v1/auth/otp/request` enforces per-email limits (`5/hour`, `10/24h`), per-IP limits (`10/15min`; verify `20/15min`), `60s` resend cooldown, max `1` active challenge per `(email, purpose)`, and atomic invalidation of prior active challenges (`superseded`), while always returning the same generic `202` response (no enumeration). Emails are canonicalized (`btrim` + NFKC + lowercase `VARCHAR(320)`).
 - `error`: `null` or `{ "code": "SAFE_CODE", "message": "Sanitized user-facing message" }`.

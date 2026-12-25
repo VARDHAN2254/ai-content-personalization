@@ -3,10 +3,10 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.2.0-draft |
+| Document Version | 1.3.0-draft |
 | Target DBMS | Neon PostgreSQL (PostgreSQL 16+) |
 | ORM / Migrations | SQLAlchemy 2.x + Alembic |
-| Status | Awaiting Human Approval (`DEC-01`, `DEC-03`, `DEC-06`, `DEC-10` for proposed additions) |
+| Status | Awaiting Human Approval (`DEC-01`, `DEC-03`, `DEC-06`, `DEC-10`, `DEC-16` Pending — recommendations are not approved) |
 
 ---
 
@@ -239,7 +239,7 @@ erDiagram
 | `preference_snapshot` | `JSONB` | `NOT NULL` (exact preferences used to produce this version) |
 | `content_markdown` | `TEXT` | `NOT NULL` (validated, delivery-ready content) |
 | `structured_sections` | `JSONB` | `NOT NULL` (ordered sections with headings, source refs, takeaways) |
-| `revision_count` | `SMALLINT` | `NOT NULL DEFAULT 0 CHECK (revision_count BETWEEN 0 AND 2)` |
+| `revision_count` | `SMALLINT` | `NOT NULL DEFAULT 0 CHECK (revision_count BETWEEN 0 AND 1)` (`0` = passed initial draft; `1` = revised once after retryable validation failure — matches max `1` revision cap in `AGENT_WORKFLOW.md`) |
 | `created_by_agent_run_id` | `UUID` | FK → `agent_runs.id` (`ON DELETE SET NULL`), nullable |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 
@@ -283,8 +283,8 @@ erDiagram
 | `objective_coverage_score` | `NUMERIC(4,3)` | Nullable (`CHECK (objective_coverage_score BETWEEN 0 AND 1)`) |
 | `source_consistency_score` | `NUMERIC(4,3)` | Nullable (`CHECK (source_consistency_score BETWEEN 0 AND 1)`) |
 | `difficulty_alignment_score` | `NUMERIC(4,3)` | Nullable (`CHECK (difficulty_alignment_score BETWEEN 0 AND 1)`) |
-| `checks` | `JSONB` | `NOT NULL` (array of deterministic & AI-assisted check outcomes) |
-| `unsupported_claims` | `JSONB` | `NOT NULL DEFAULT '[]'::jsonb` |
+| `checks` | `JSONB` | `NOT NULL` (sanitized array of deterministic & AI-assisted check outcomes; **never stores raw rejected draft bodies, executable HTML/scripts, or prompt-canary text**) |
+| `unsupported_claims` | `JSONB` | `NOT NULL DEFAULT '[]'::jsonb` (sanitized short excerpts/reasons only; zero unsafe HTML or secrets) |
 | `disclaimer` | `VARCHAR(300)` | `NOT NULL` (explicit note that validation does not guarantee factual correctness) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 
@@ -420,6 +420,7 @@ erDiagram
 - Crash-recovery sweeper index: `(lease_expires_at)` `WHERE status = 'running'`.
 - Duplicate active-job prevention: `UNIQUE (resource_type, resource_id, job_type) WHERE status IN ('queued', 'running', 'retry_scheduled')`.
 - Idempotency uniqueness: `UNIQUE (owner_user_id, job_type, idempotency_key) WHERE idempotency_key IS NOT NULL`.
+- **Transactional Persistence & Partial-Failure Recovery:** Final completion runs in **one atomic DB transaction** guarded by `WHERE id = :job_id AND lease_token = :tok AND cancel_requested_at IS NULL`: insert `personalized_versions`, insert `validation_results`, bump `lessons.current_version_number`/`workflow_status = 'completed'`, and set `workflow_jobs.status = 'completed'`, `result_version_id`, `completed_at`. If any earlier node crashes before commit, transaction rollback leaves `lessons.current_version_number` unchanged, prior versions intact, and earlier `agent_runs` traceable via `workflow_run_id`.
 - *Polymorphic FK Trade-off:* Because `resource_id` spans `lessons`, `documents`, and `feedback`, PostgreSQL cannot enforce a single FK on `resource_id`. Ownership is enforced atomically inside the enqueue service transaction and verified again before execution. Alternative: separate nullable FK columns (`lesson_id`, `document_id`, `feedback_id`) with an exclusive-arc `CHECK` constraint if DB-level FK enforcement is preferred (`DEC-06`).
 - *(Note on `NFR-PRIV-05`: Consent notice version & acceptance timestamp storage—either columns on `users` or a dedicated consent table—requires separate human approval prior to Phase 3/4.)*
 

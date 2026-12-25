@@ -3,8 +3,8 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.0.0-draft |
-| Status | Proposed — Pending Approval (`DEC-13`) |
+| Document Version | 1.1.0-draft |
+| Status | Proposed — Pending Human Approval (`DEC-13`; recommendations are not approved) |
 
 ---
 
@@ -29,8 +29,8 @@ The four coding agents represent **strictly separated logical roles**. If the de
 | `backend/migrations/**` | **Agent 2 — Backend Engineer** | Human Owner (schema gate) | Alembic migrations |
 | `backend/app/core/**` *(proposed mapping)* | **Agent 2 — Backend Engineer** | Agent 4 (Security) | Config, settings, logging, error types, rate limiting |
 | `backend/app/schemas/**` *(proposed mapping)* | **Agent 2 — Backend Engineer** | Agent 1 + Agent 3 | Pydantic API DTOs synced with `contracts/openapi.yaml` |
-| `backend/app/services/**` *(proposed mapping)* | **Agent 2 — Backend Engineer** | Agent 3 (workflow interface) | Business orchestration, storage adapter, email adapter |
-| `backend/app/document_processing/**` *(proposed mapping)* | **Agent 2 — Backend Engineer** | Agent 4 (upload security), Agent 3 (section output) | File validator, PyMuPDF, python-docx, TXT normalizer |
+| `backend/app/services/**` *(proposed mapping)* | **Agent 2 — Backend Engineer** | Agent 3 (workflow interface), Agent 4 (security) | Business orchestration, **durable `workflow_jobs` worker runner** (leases, CAS, sweeper, cancel), storage adapter, email adapter |
+| `backend/app/document_processing/**` *(proposed mapping)* | **Agent 2 — Backend Engineer** | Agent 4 (sandbox/upload security), Agent 3 (section output) | File validator, **isolated parser subprocess**, PyMuPDF, python-docx, TXT normalizer |
 | `backend/app/agents/**` | **Agent 3 — AI Engineer** | Agent 4 (prompt injection / schema) | 5 application agents |
 | `backend/app/workflows/**` | **Agent 3 — AI Engineer** | Agent 2 (persistence interface) | LangGraph state machine, retries, timeouts |
 | `backend/app/ai/**` | **Agent 3 — AI Engineer** | Agent 4 (secrets / token caps) | Model client adapters, structured output helpers, token accounting |
@@ -38,8 +38,8 @@ The four coding agents represent **strictly separated logical roles**. If the de
 | `scripts/**` | **Agent 4 — QA/Security/DevOps** | Human Owner | Audit scripts, dev checks, admin bootstrap |
 | `docs/security/**` | **Agent 4 — QA/Security/DevOps** | Human Owner | Security policies, threat model, checklists |
 | `backend/tests/**` | **Agent 4 — QA/Security/DevOps** (co-authored with Agents 2 & 3) | Agent 2 / Agent 3 | Unit, integration, authz, upload, AI workflow tests |
-| `contracts/openapi.yaml` | **Shared Contract** (edited by Agent 2 after approval) | Human Owner + Agents 1, 2, 4 | No unilateral breaking edits |
-| `contracts/agent-schemas/**` | **Shared Contract** (edited by Agent 3 after approval) | Human Owner + Agents 2, 3, 4 | JSON schemas for agent I/O |
+| `contracts/openapi.yaml` (`BACK-02A`) | **Shared Contract — Agent 2 primary author** (changes require approval) | Human Owner + Agents 1, 2, 4 | Minimal approved REST API contract; no unilateral breaking edits |
+| `contracts/agent-schemas/**` (`BACK-02B`) | **Shared Contract — Agent 3 primary author** (changes require approval) | Human Owner + Agents 2, 3, 4 | JSON/Pydantic schemas for all 5 AI agents; no unilateral breaking edits |
 | `docs/requirements/**`, `docs/architecture/**`, `docs/database/**`, `docs/testing/**` | **Human Owner / Technical Lead** | All Agents | Updated only via approved change proposals |
 | `.gitignore`, `.env.example`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md` | **Agent 4 — QA/Security/DevOps** | Human Owner | Root governance docs |
 
@@ -68,10 +68,11 @@ Agents 1, 2, and 3 **must write unit tests** for functionality they implement (R
 - **Deliverables:**
   - FastAPI application factory, middleware (security headers, CORS, CSRF, request ID, structured logging, error handler).
   - Auth layer: Google OIDC, Email OTP, server-managed HTTP-only sessions, RBAC, account linking, audit logging.
-  - SQLAlchemy models, repositories (ownership-scoped), Alembic migrations for Neon PostgreSQL.
+  - SQLAlchemy models, repositories (ownership-scoped), Alembic migrations for Neon PostgreSQL (auth migration `BACK-04B` **strictly gated on `DEC-01` + `DEC-03`**; `workflow_jobs` migration `BACK-04A` **gated on `DEC-06`**; Human Owner approval required on every migration).
+  - **Durable background worker ownership:** PostgreSQL-backed `workflow_jobs` runner (`FOR UPDATE SKIP LOCKED`, leases/heartbeat, `lease_token` CAS, crash-recovery sweeper, cancellation, `Idempotency-Key` + `request_payload_hash`, least-privilege worker DB role) and **isolated document parser subprocess** (CPU/mem/timeout/FS/network limits).
   - Document upload validation, private object storage adapter, PyMuPDF/python-docx/TXT extraction, section segmentation.
-  - Business services wiring API endpoints to Agent 3's LangGraph workflow interface.
-  - API unit/integration tests and `contracts/openapi.yaml` synchronization.
+  - Business services wiring API endpoints to Agent 3's LangGraph workflow interface (`personalization_graph` and independent `feedback_graph`).
+  - API unit/integration tests and `contracts/openapi.yaml` (`BACK-02A`) synchronization.
 - **Explicit Restrictions:** Never change schema or API contracts without approval; never store document binaries in Postgres; never implement LLM prompt logic inside API routers.
 
 ### Coding Agent 3 — AI Engineer
@@ -112,10 +113,25 @@ Agents 1, 2, and 3 **must write unit tests** for functionality they implement (R
 
 ---
 
-## 5. Escalation & Cross-Agent Handoff Rules
+## 5. Escalation, Cross-Agent Handoffs, Integration & Conflict Resolution
 
+### 5.1 Contract/Schema Change Escalation
 When an agent discovers a need for a contract change, schema change, new dependency, or cross-ownership edit:
 1. **Stop** editing outside scope.
 2. Submit a concise change request stating: *Proposed Change, Reason, Alternatives, Risks, Expected Impact*.
-3. Wait for explicit **Project Owner approval**.
-4. Update the canonical contract/doc first, then resume implementation on clean branches.
+3. Wait for explicit **Project Owner approval** (never treat a recommendation as approved).
+4. Update the canonical contract/doc first (`BACK-02A` / `BACK-02B` / `DATABASE_DESIGN.md`), then resume implementation on clean branches.
+
+### 5.2 Cross-Agent Handoffs & Integration Responsibilities
+- **Contract-First Handoffs:** Agent 2 publishes `BACK-02A` (`contracts/openapi.yaml`) to unblock Agent 1 (`BACK-06`) and Agent 2 (`BACK-03`). Agent 3 publishes `BACK-02B` (`contracts/agent-schemas/**`) to unblock Agent 3 (`BACK-05`).
+- **Database Migration Approval Gate:** Every Alembic migration PR requires **Human Owner schema approval** plus Agent 4 security review (`BACK-04A` gated on `DEC-06`; `BACK-04B` gated on `DEC-01` + `DEC-03`).
+- **Integration Responsibilities:**
+  - Agents 1–3 ensure their modules conform to shared contracts and include unit tests.
+  - **Agent 4** owns end-to-end integration verification: CI contract-parity checks (OpenAPI, TS DTOs, agent schemas, DB enums), job reliability suite, IDOR/security suites, and Playwright E2E smoke tests.
+- **Weekly Integration Checkpoints:** All four roles and the Project Owner participate in the weekly sync defined in [`DEVELOPMENT_ROADMAP.md`](./DEVELOPMENT_ROADMAP.md#6-weekly-four-agent-integration-checkpoints) (contract sync, branch/ownership audit, integration review, security/cost pulse, approval gate).
+
+### 5.3 Merge Conflict Resolution Rules
+1. Never force-push or rewrite/overwrite another agent's feature branch.
+2. Conflicts strictly inside one agent's owned directory are resolved by that **primary owner**.
+3. Conflicts touching shared contracts (`contracts/**`), cross-layer interfaces, root governance files, or `docs/**` **stop for Human Owner adjudication** before merging.
+4. After conflict resolution, re-run the full required CI suite and obtain fresh PR review (stale approvals are dismissed automatically on push).

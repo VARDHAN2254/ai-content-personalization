@@ -3,9 +3,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.2.0-draft |
+| Document Version | 1.3.0-draft |
 | Owner | Agent 4 (QA, Security & DevOps) + Human Approval |
-| Status | Awaiting Human Approval (`DEC-02`, `DEC-03`, `DEC-06`, `DEC-14` Pending) |
+| Status | Awaiting Human Approval (`DEC-02`, `DEC-03`, `DEC-06`, `DEC-14`, `DEC-16` Pending — recommendations are not approved) |
 | Important Note | Security controls must be **tested and verified**, never merely claimed. |
 
 ---
@@ -70,7 +70,7 @@
 
 ### 3.3 Email OTP Abuse Protections
 - **Per-Email Request Limits:** Proposed default max `5` requests/hour and `10` requests/24h per normalized `(email, purpose)`.
-- **Per-IP Request Limits:** Proposed default max `10` OTP requests / `15 min` / IP and max `20` verify attempts / `15 min` / IP (resolved strictly from trusted proxy config, §3.4).
+- **Per-IP Request Limits & Distributed Enforcement (`DEC-16`):** Proposed default max `10` OTP requests / `15 min` / IP and max `20` verify attempts / `15 min` / IP (resolved strictly from trusted proxy config, §3.4). Across >1 API replica, rate limits **must** use a shared backing store (PostgreSQL counters or approved managed cache) — never per-process memory alone.
 - **Resend Cooldown:** Minimum `60 seconds` between sends for the same `(email, purpose)`.
 - **Active Challenge Limit:** At most `1` active challenge per `(email, purpose)` enforced in DB via partial unique index (`WHERE consumed_at IS NULL AND invalidated_at IS NULL`).
 - **Previous Challenge Invalidation:** Issuing a new OTP atomically marks prior active challenges `invalidated_at = now()`, `invalidation_reason = 'superseded'`.
@@ -127,7 +127,7 @@
 ### 5.1 AI Security, Provider Privacy & Data Minimization
 - **Zero privileged tool access** for all 5 agents; no secrets or cross-user records ever injected into LLM prompts.
 - **Explicit instruction/data separation** (`system` vs delimited untrusted `user` data) combined with input hygiene and least-privilege isolation — recognizing delimiters alone are **not** a complete security boundary.
-- **Schema-enforced structured outputs** with hard failure on blocking violations (**never** auto-converting `failed` validation to `passed_with_warnings`).
+- **Schema-enforced structured outputs** with hard failure on blocking violations (**never** auto-converting `failed` validation to `passed_with_warnings`). Unsafe/rejected draft bodies, raw HTML/script snippets, and prompt-canary text are **never** returned to learners; only sanitized diagnostic metadata is persisted in `validation_results`.
 - **Deterministic post-checks** for length, objective coverage, source index integrity, HTML/script tags, and prompt-canary leakage.
 - **Human-in-the-loop** for preference mutations recommended by the Feedback Agent (`pending_review` → explicit user `accept`/`dismiss`) in an independent workflow (`feedback_graph`).
 - **AI Provider Privacy & DPA Gate (`DEC-02`):** Selected vendor must commit contractually to **zero model training on API payloads**, minimal/zero prompt retention (opt out of vendor prompt-logging/shared caching where available), acceptable data-residency region, and DPA coverage.

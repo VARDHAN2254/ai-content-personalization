@@ -3,9 +3,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.1.0-draft |
+| Document Version | 1.2.0-draft |
 | Architectural Style | Modular Monolith (8-Layer Separation) |
-| Status | Awaiting Human Approval (`DEC-03` Auth & `DEC-06` Job Runner Pending) |
+| Status | Awaiting Human Approval (`DEC-03`, `DEC-06`, `DEC-14`, `DEC-16` Pending — recommendations are not approved) |
 
 ---
 
@@ -177,6 +177,8 @@ Worker Pool (SELECT ... FOR UPDATE SKIP LOCKED)
 - **Cancellation:** `POST /api/v1/jobs/{job_id}/cancel` sets `cancel_requested_at`. Queued jobs cancel immediately; running jobs check cancellation between graph nodes and before final commit, exiting cleanly as `cancelled` with zero partial versions.
 - **Duplicate Execution Prevention:** Enforced by `FOR UPDATE SKIP LOCKED`, `lease_token` CAS, partial unique index preventing multiple active jobs per `(resource_type, resource_id, job_type)`, and `UNIQUE (lesson_id, version_number)` on `personalized_versions`.
 - **Least-Privilege Worker Isolation:** Workers run without OAuth, email/OTP-pepper, or admin secrets and use a scoped DB posture (no write access to `users`, `auth_accounts`, `sessions`, `email_otp_challenges`, or `learner_profiles`). LLM calls strip direct PII before sending to external providers (`DEC-02`).
+- **Transactional Persistence & Partial-Failure Recovery:** Final completion commits `personalized_versions`, `validation_results`, `lessons` version bump/status, and `workflow_jobs` completion inside **one atomic DB transaction** guarded by `lease_token` CAS and `cancel_requested_at IS NULL`. Mid-run crashes or failed validation roll back cleanly without bumping `lessons.current_version_number` or exposing partial/unsafe drafts; completed `agent_runs` remain traceable via `workflow_run_id`.
+- **Distributed Rate Limiting (`DEC-16`):** Multi-replica API deployments must enforce rate limits via a shared backing store (PostgreSQL counters or approved managed cache), never per-process memory alone.
 
 ### 5.4 Document Parsing Isolation & Resource Limits
 - Untrusted `PDF` (`PyMuPDF`), `DOCX` (`python-docx`), and `TXT` parsing executes in a **dedicated isolated worker subprocess/sandbox** with minimal environment variables (**no DB credentials, no LLM API keys, no object-storage write credentials**). Parent exchanges bounded bytes/JSON over IPC only.

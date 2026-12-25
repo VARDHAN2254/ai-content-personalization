@@ -3,9 +3,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.1.0-draft |
+| Document Version | 1.2.0-draft |
 | Current Phase | Phase 1 — Requirements & Architecture (Active) |
-| Next Gate | Human Approval Required to Enter Phase 2 |
+| Next Gate | Human Approval Required to Enter Phase 2 (recommendations are not approved) |
 
 ---
 
@@ -15,7 +15,7 @@ Per project rules, **no phase may be skipped without explicit human approval**, 
 
 | Phase | Name | Primary Deliverables | Functional / Quality Exit Gate | Explicit Security Exit Criteria |
 | --- | --- | --- | --- | --- |
-| **Phase 1** | Requirements & Architecture | All 10 governance/design docs in `docs/`; gap & risk register; decision register; budget register; 4-agent allocation | Human approves docs and key decisions (`DEC-01`–`DEC-15`) | Threat model (`TH-01`–`TH-11`), trust boundaries, prompt-injection limits, privacy/DPA gates, and least-privilege RBAC documented and reviewed |
+| **Phase 1** | Requirements & Architecture | All 10 governance/design docs in `docs/`; gap & risk register; decision register; budget register; 4-agent allocation | Human approves docs and key decisions (`DEC-01`–`DEC-16`) | Threat model (`TH-01`–`TH-11`), trust boundaries, prompt-injection limits, privacy/DPA gates, and least-privilege RBAC documented and reviewed |
 | **Phase 2** | Project Foundation | Branch protection & repo hygiene, `.gitignore`, `.env.example`, split contracts (`BACK-02A`/`BACK-02B`), independent React/FastAPI/AI scaffolds, Neon dev DB, Alembic core + `workflow_jobs` migration plan (`DEC-06`), auth migration gated on `DEC-03`, CI + test harnesses | CI passes on feature branches; contracts validated; DB connects & migrates cleanly on Neon dev; PR approved | `gitleaks` secret scan, `bandit` SAST, `pip-audit`/`npm audit`, `CODEOWNERS`, Dependabot, and `main` branch protection enabled; zero real secrets or `.env` committed; staging/prod cookie/header config defaults asserted |
 | **Phase 3** | Authentication & Learner Profiles | Google OIDC, Email OTP, server-managed HTTP-only sessions, context-specific CSRF, shared rate limiting, audit logging, profile/preferences CRUD, RBAC, auth integration tests | `AC-AUTH-01`–`10`, `AC-LRN-01`–`03` pass; PR approved | No session tokens/IDs in JSON or `localStorage`; session rotation, CSRF lifecycle, OTP abuse limits/HMAC rotation, `__Host-` prod cookie flags, trusted-proxy check, and 4-actor IDOR/RBAC tests pass |
 | **Phase 4** | Topic-Based Content Generation (Mode A) | Durable PostgreSQL job runner (claiming, leases, crash recovery, idempotency, cancel), independent `personalization_graph`, baseline generator, Preference/Adaptation/Validation/Delivery agents, Mode A API & UI, version history, reliability tests | `AC-GEN-01`–`07` pass with `MockLLMClient` & sandbox LLM; Golden Set calibrated | Retry/timeout/token/quota caps verified; `failed` validation never converts to `passed_with_warnings`; canary/safety checks pass; zero direct PII sent to LLM; least-privilege worker DB posture verified; job reliability suite (`TEST_STRATEGY.md` §3.5) passes |
@@ -74,6 +74,8 @@ Per project rules, **no phase may be skipped without explicit human approval**, 
 ---
 
 ## 3. Unresolved Decisions Register (Approval Required Before Relevant Phase)
+
+> **Important:** Options listed as *"Recommended"* below are architectural proposals only—**none are approved** until explicitly confirmed by the human Project Owner. (`DEC-01`–`DEC-15` are preserved verbatim; `DEC-16` was added during Phase 1 review to address cross-worker rate limiting.)
 
 | ID | Decision Topic | Options | Recommended Option & Rationale | Needed Before |
 | --- | --- | --- | --- | --- |
