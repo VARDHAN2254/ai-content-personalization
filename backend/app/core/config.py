@@ -1,9 +1,10 @@
 """Application settings loaded from environment variables (never hardcoded secrets)."""
 
+import json
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,9 +33,39 @@ class Settings(BaseSettings):
     session_idle_timeout_seconds: int = Field(default=86400, ge=300)
     session_absolute_timeout_seconds: int = Field(default=604800, ge=3600)
     session_rotation_seconds: int = Field(default=43200, ge=300)
+    csrf_preauth_ttl_seconds: int = Field(default=1800, ge=60)
+    oidc_flow_ttl_seconds: int = Field(default=600, ge=60, le=900)
 
-    # Database placeholder (Neon PostgreSQL added in BACK-04)
+    # Database
     database_url: str = ""
+
+    # Google OIDC (DEC-03 Option A — values injected via env/secret manager)
+    google_oidc_client_id: str = ""
+    google_oidc_client_secret: str = ""
+    google_oidc_redirect_uri: str = "http://localhost:8000/api/v1/auth/google/callback"
+    google_oidc_discovery_url: str = (
+        "https://accounts.google.com/.well-known/openid-configuration"
+    )
+
+    # Email OTP & HMAC pepper key-ring (DEC-01)
+    otp_active_hmac_key_id: str = "otp_k1"
+    otp_hmac_keys_json: str = ""
+    otp_ttl_seconds: int = Field(default=600, ge=60, le=1800)
+    otp_max_attempts: int = Field(default=5, ge=1, le=10)
+    otp_resend_cooldown_seconds: int = Field(default=60, ge=10, le=600)
+    otp_email_limit_hourly: int = Field(default=5, ge=1, le=50)
+    otp_email_limit_daily: int = Field(default=10, ge=1, le=100)
+    otp_ip_request_limit_15m: int = Field(default=10, ge=1, le=200)
+    otp_ip_verify_limit_15m: int = Field(default=20, ge=1, le=400)
+
+    # Transactional email provider (DEC-05 pending; stub/mailpit locally)
+    email_provider: Literal["memory", "mailpit"] = "mailpit"
+    email_from_address: str = "no-reply@example.com"
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+
+    # Rate-limit backend (DEC-16 Option A: PostgreSQL counters)
+    rate_limit_backend: Literal["postgres"] = "postgres"
 
     # AI runtime defaults (mock client for offline dev/CI)
     ai_provider: Literal["mock", "live"] = "mock"
@@ -57,10 +88,27 @@ class Settings(BaseSettings):
             raise ValueError("Wildcard '*' CORS origin is forbidden with credentialed cookies.")
         return origins
 
-    @field_validator("app_debug")
-    @classmethod
-    def disallow_debug_in_prod(cls, value: bool) -> bool:
-        return value
+    @property
+    def trusted_proxy_cidrs_list(self) -> list[str]:
+        """Parse explicit CIDR allowlist for trusted reverse proxies."""
+        return [c.strip() for c in self.trusted_proxy_cidrs.split(",") if c.strip()]
+
+    @property
+    def otp_hmac_keys(self) -> dict[str, str]:
+        """Parse key-ring JSON mapping key_id -> secret pepper."""
+        if not self.otp_hmac_keys_json.strip():
+            return {}
+        parsed = json.loads(self.otp_hmac_keys_json)
+        if not isinstance(parsed, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) and v for k, v in parsed.items()
+        ):
+            raise ValueError("OTP_HMAC_KEYS_JSON must be a JSON object of non-empty strings.")
+        return parsed
+
+    @property
+    def allowed_redirect_uris(self) -> set[str]:
+        """Exact redirect URI allowlist for OIDC callbacks."""
+        return {self.google_oidc_redirect_uri.strip()}
 
     @model_validator(mode="after")
     def enforce_non_dev_security_defaults(self) -> "Settings":
@@ -78,6 +126,13 @@ class Settings(BaseSettings):
                     raise ValueError(
                         f"Cookie '{cookie_name}' must use '__Host-' prefix in {self.app_env}."
                     )
+            if self.email_provider == "memory":
+                raise ValueError("EMAIL_PROVIDER cannot be 'memory' in staging/production.")
+            keys = self.otp_hmac_keys
+            if self.otp_active_hmac_key_id not in keys:
+                raise ValueError(
+                    "OTP_ACTIVE_HMAC_KEY_ID must exist in OTP_HMAC_KEYS_JSON in staging/production."
+                )
         _ = self.cors_origins_list
         return self
 

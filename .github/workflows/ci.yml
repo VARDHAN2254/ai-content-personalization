@@ -77,6 +77,9 @@ jobs:
         working-directory: backend
     env:
       APP_ENV: test
+      EMAIL_PROVIDER: memory
+      OTP_ACTIVE_HMAC_KEY_ID: ci_k1
+      OTP_HMAC_KEYS_JSON: '{"ci_k1":"ci-placeholder-pepper-not-a-real-secret"}'
       DATABASE_URL: postgresql+psycopg://ci_user:ci_password@127.0.0.1:5432/personalization_ci
       DATABASE_MIGRATION_URL: postgresql+psycopg://ci_user:ci_password@127.0.0.1:5432/personalization_ci
     steps:
@@ -85,8 +88,8 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements.lock && pip install --no-deps -e .
-      - run: ruff check app tests alembic
-      - run: mypy app tests alembic
+      - run: ruff check app tests alembic scripts
+      - run: mypy app tests alembic scripts
       - run: bandit -r app -c pyproject.toml
       - name: Verify Alembic single head and upgrade/downgrade/upgrade
         run: |
@@ -94,7 +97,7 @@ jobs:
           alembic upgrade head
           alembic downgrade base
           alembic upgrade head
-      - run: pytest
+      - run: python -m pytest
       - run: pip-audit
 
   frontend:

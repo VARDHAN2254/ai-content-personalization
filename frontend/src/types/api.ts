@@ -1,5 +1,5 @@
 /**
- * Shared API DTO types synced with contracts/openapi.yaml (BACK-02A).
+ * Shared API DTO types synced with contracts/openapi.yaml (BACK-02A / Phase 3).
  * Session secrets are NEVER represented here — HttpOnly cookies carry credentials.
  */
 
@@ -59,4 +59,119 @@ export interface AsyncJobResponse {
   status_url: string;
   cancel_url: string;
   error: { code: string; message: string } | null;
+}
+
+export type UserRole = "learner" | "admin";
+export type UserStatus = "active" | "pending_verification" | "suspended" | "deleted";
+export type OtpPurpose = "login" | "email_verification" | "account_recovery";
+export type LearningLevel = "beginner" | "intermediate" | "advanced";
+export type ExplanationStyle =
+  | "concise"
+  | "step_by_step"
+  | "analogy_rich"
+  | "socratic"
+  | "example_driven";
+export type ContentLength = "short" | "medium" | "long";
+
+export interface CsrfResponse {
+  csrf_token: string;
+}
+
+export interface MessageResponse {
+  message: string;
+}
+
+export interface UserSummary {
+  id: string;
+  email: string;
+  display_name: string;
+  role: UserRole;
+  status: UserStatus;
+  email_verified: boolean;
+  created_at: string;
+}
+
+export interface AuthMeResponse {
+  user: UserSummary;
+  linked_providers: string[];
+}
+
+export interface SessionSummary {
+  session_handle_id: string;
+  is_current: boolean;
+  user_agent_summary: string | null;
+  created_at: string;
+  last_seen_at: string;
+  idle_expires_at: string;
+  absolute_expires_at: string;
+}
+
+export interface RevokeAllResponse {
+  revoked_count: number;
+}
+
+export interface LearnerProfile {
+  display_name: string;
+  learning_level: LearningLevel;
+  explanation_style: ExplanationStyle;
+  preferred_language: string;
+  content_length: ContentLength;
+  learning_objectives: string[];
+  onboarding_completed: boolean;
+  updated_at: string;
+}
+
+export interface LearnerProfileUpdate {
+  display_name?: string;
+  learning_level: LearningLevel;
+  explanation_style: ExplanationStyle;
+  preferred_language: string;
+  content_length: ContentLength;
+  learning_objectives: string[];
+}
+
+export interface LessonSummary {
+  id: string;
+  source_type: string;
+  title: string;
+  workflow_status: string;
+  current_version_number: number;
+  source_document_deleted: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DocumentSummary {
+  id: string;
+  original_filename: string;
+  file_format: string;
+  file_size_bytes: number;
+  page_count: number | null;
+  section_count: number;
+  char_count: number;
+  status: string;
+  error_code: string | null;
+  created_at: string;
+}
+
+export interface FeedbackSummary {
+  id: string;
+  lesson_id: string;
+  personalized_version_id: string;
+  difficulty_rating: number;
+  clarity_rating: number;
+  usefulness_rating: number;
+  written_feedback: string | null;
+  recommended_changes: Record<string, unknown> | null;
+  recommendation_status: string;
+  recommendation_responded_at: string | null;
+  created_at: string;
+}
+
+export interface DashboardResponse {
+  profile: LearnerProfile;
+  stats: Record<string, number>;
+  recent_lessons: LessonSummary[];
+  recent_documents: DocumentSummary[];
+  pending_recommendations: FeedbackSummary[];
 }
