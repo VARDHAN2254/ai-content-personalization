@@ -307,7 +307,8 @@ def test_job_concurrent_claiming_lease_expiry_cas_and_sweeper(
         row.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
         db.commit()
         assert sweep_expired_leases(db=db) == 1
-        row = db.get(WorkflowJob, job_id)
+    with db_factory() as verify_db:
+        row = verify_db.get(WorkflowJob, job_id)
         assert row is not None
         assert row.status == "timed_out"
         assert row.error_code == "WORKER_LEASE_EXPIRED"

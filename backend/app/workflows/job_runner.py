@@ -277,8 +277,7 @@ def claim_next_job(
     ).mappings().first()
     if row is None:
         return None
-    db.commit()
-    return ClaimedJob(
+    claimed = ClaimedJob(
         id=row["id"],
         workflow_run_id=row["workflow_run_id"],
         owner_user_id=row["owner_user_id"],
@@ -291,6 +290,9 @@ def claim_next_job(
         lease_token=row["lease_token"],
         locked_by=str(row["locked_by"]),
     )
+    db.commit()
+    db.expire_all()
+    return claimed
 
 
 def renew_lease(
@@ -324,6 +326,7 @@ def renew_lease(
     )
     ok = int(result.rowcount or 0) == 1  # type: ignore[attr-defined]
     db.commit()
+    db.expire_all()
     return ok
 
 
@@ -368,6 +371,7 @@ def update_job_step(
             {"lesson_id": lesson_id, "step": workflow_step, "now": ref},
         )
     db.commit()
+    db.expire_all()
     return True
 
 
@@ -512,6 +516,7 @@ def schedule_retry_or_fail(
             },
         )
         db.commit()
+        db.expire_all()
         return "retry_scheduled"
 
     final_state = "timed_out" if terminal_status == "timed_out" else "failed"
@@ -562,6 +567,7 @@ def schedule_retry_or_fail(
             },
         )
     db.commit()
+    db.expire_all()
     return final_state
 
 
@@ -648,6 +654,7 @@ def sweep_expired_leases(
                 )
         recovered += 1
     db.commit()
+    db.expire_all()
     return recovered
 
 
