@@ -151,19 +151,20 @@ def test_feedback_workflow_b_non_mutation_accept_dismiss_diff_progress_and_idor(
     _, admin_csrf = _login(admin, sender, "admin@example.com", role="admin")
     hdr_a = {"X-CSRF-Token": alice_csrf, "Origin": "http://localhost:5173"}
 
-    # Seed Alice's profile (intermediate) and lesson with two immutable versions.
+    # Update Alice's profile (intermediate) and seed lesson with two immutable versions.
     with db_factory() as db:
-        db.add(
-            LearnerProfile(
-                user_id=UUID(alice_id),
-                learning_level="intermediate",
-                explanation_style="concise",
-                preferred_language="en",
-                content_length="medium",
-                learning_objectives=["Understand graphs"],
-                onboarding_completed=True,
-            )
-        )
+        profile = db.execute(
+            select(LearnerProfile).where(LearnerProfile.user_id == UUID(alice_id))
+        ).scalar_one_or_none()
+        if profile is None:
+            profile = LearnerProfile(user_id=UUID(alice_id))
+            db.add(profile)
+        profile.learning_level = "intermediate"
+        profile.explanation_style = "concise"
+        profile.preferred_language = "en"
+        profile.content_length = "medium"
+        profile.learning_objectives = ["Understand graphs"]
+        profile.onboarding_completed = True
         lesson = Lesson(
             owner_user_id=UUID(alice_id),
             source_type="topic",
