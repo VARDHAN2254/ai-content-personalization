@@ -145,6 +145,11 @@ def _login(
 
 
 def _llm_factory(lesson: Lesson, prefs: dict[str, Any], run_id: UUID) -> LLMClient:
+    src_count = (
+        len(lesson.baseline_sections_json)
+        if isinstance(lesson.baseline_sections_json, list)
+        else 1
+    )
     return ModeADefaultMockLLMClient(
         topic=lesson.title,
         title_hint=lesson.title,
@@ -154,6 +159,7 @@ def _llm_factory(lesson: Lesson, prefs: dict[str, Any], run_id: UUID) -> LLMClie
         preferred_language=prefs["preferred_language"],
         content_length=prefs["content_length"],
         workflow_run_id=run_id,
+        source_section_count=max(1, src_count),
     )
 
 

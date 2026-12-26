@@ -492,6 +492,7 @@ class ModeADefaultMockLLMClient:
         preferred_language: str,
         content_length: ContentLength,
         workflow_run_id: UUID,
+        source_section_count: int | None = None,
     ) -> None:
         self._topic = topic.strip()
         self._title = (title_hint or f"Understanding {self._topic}").strip()[:300]
@@ -503,6 +504,7 @@ class ModeADefaultMockLLMClient:
         self._language = preferred_language
         self._length = content_length
         self._workflow_run_id = workflow_run_id
+        self._source_section_count = source_section_count
         self.calls: list[tuple[str, str]] = []
 
     def generate_structured(
@@ -588,7 +590,11 @@ class ModeADefaultMockLLMClient:
                     ),
                     key_takeaways=["Verify assumptions before drawing conclusions."],
                     examples=["Compare a basic example with a slightly harder variation."],
-                    source_section_indices=[1],
+                    source_section_indices=[
+                        min(1, max(0, self._source_section_count - 1))
+                        if self._source_section_count is not None
+                        else 1
+                    ],
                 ),
             ]
             payload = AdaptationOutput(
