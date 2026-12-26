@@ -3,6 +3,7 @@
 import io
 import zipfile
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import docx
@@ -31,13 +32,14 @@ from app.document_processing.validation import (
 
 
 def _make_pdf_bytes(text: str, *, encrypt: bool = False) -> bytes:
-    doc = pymupdf.open()
+    fitz: Any = pymupdf
+    doc = fitz.open()
     page = doc.new_page()
     page.insert_text((72, 72), text)
     if encrypt:
         return bytes(
             doc.tobytes(
-                encryption=pymupdf.PDF_ENCRYPT_AES_256,
+                encryption=fitz.PDF_ENCRYPT_AES_256,
                 user_pw="secret",
                 owner_pw="owner",
             )
@@ -93,31 +95,34 @@ def test_local_object_storage_roundtrip_and_traversal_block(tmp_path: Path) -> N
 
 
 def test_upload_validation_malicious_corpus() -> None:
-    common = dict(
-        max_pdf_docx_bytes=10_485_760,
-        max_txt_bytes=2_097_152,
-        docx_max_uncompressed_bytes=52_428_800,
-        docx_max_compression_ratio=25.0,
-    )
+    def _validate(raw_filename: str, data: bytes) -> None:
+        validate_upload_bytes(
+            raw_filename=raw_filename,
+            data=data,
+            max_pdf_docx_bytes=10_485_760,
+            max_txt_bytes=2_097_152,
+            docx_max_uncompressed_bytes=52_428_800,
+            docx_max_compression_ratio=25.0,
+        )
 
     # 0-byte empty file
     with pytest.raises(AppError) as e_empty:
-        validate_upload_bytes(raw_filename="empty.txt", data=b"", **common)
+        _validate("empty.txt", b"")
     assert e_empty.value.status_code == 422
 
     # Oversized TXT
     with pytest.raises(AppError) as e_big:
-        validate_upload_bytes(raw_filename="big.txt", data=b"a" * (2_097_152 + 1), **common)
+        _validate("big.txt", b"a" * (2_097_152 + 1))
     assert e_big.value.status_code == 413
 
     # Fake .pdf wrong magic bytes
     with pytest.raises(AppError) as e_fake:
-        validate_upload_bytes(raw_filename="fake.pdf", data=b"NOT_A_PDF", **common)
+        _validate("fake.pdf", b"NOT_A_PDF")
     assert e_fake.value.status_code == 415
 
     # Disallowed .docm extension
     with pytest.raises(AppError) as e_docm:
-        validate_upload_bytes(raw_filename="macros.docm", data=b"PK\x03\x04", **common)
+        _validate("macros.docm", b"PK\x03\x04")
     assert e_docm.value.status_code == 415
 
     # DOCX containing vbaProject.bin
@@ -125,7 +130,7 @@ def test_upload_validation_malicious_corpus() -> None:
         "Title", "Body", extra_entries={"word/vbaProject.bin": b"macro-bytes"}
     )
     with pytest.raises(AppError) as e_vba:
-        validate_upload_bytes(raw_filename="evil.docx", data=macro_docx, **common)
+        _validate("evil.docx", macro_docx)
     assert e_vba.value.code == "DOCX_MACROS_FORBIDDEN"
 
     # High-ratio zip-bomb DOCX stub (1.2 MB of zeros compresses > 500x)
@@ -133,16 +138,16 @@ def test_upload_validation_malicious_corpus() -> None:
         "Title", "Body", extra_entries={"word/media/bomb.bin": b"0" * 1_200_000}
     )
     with pytest.raises(AppError) as e_bomb:
-        validate_upload_bytes(raw_filename="bomb.docx", data=bomb_docx, **common)
+        _validate("bomb.docx", bomb_docx)
     assert e_bomb.value.code == "ZIP_BOMB_DETECTED"
 
     # Invalid UTF-8 & null-byte TXT
     with pytest.raises(AppError) as e_utf8:
-        validate_upload_bytes(raw_filename="bad.txt", data=b"\xff\xfe\x00\x01", **common)
+        _validate("bad.txt", b"\xff\xfe\x00\x01")
     assert e_utf8.value.status_code == 415
 
     with pytest.raises(AppError) as e_nul:
-        validate_upload_bytes(raw_filename="nul.txt", data=b"hello\x00world", **common)
+        _validate("nul.txt", b"hello\x00world")
     assert e_nul.value.status_code == 415
 
 

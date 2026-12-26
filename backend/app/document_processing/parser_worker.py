@@ -27,8 +27,9 @@ def _disable_network() -> None:
     def _blocked(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError("Network access is disabled inside document parser.")
 
-    socket.socket = _blocked  # type: ignore[misc]
-    socket.create_connection = _blocked  # type: ignore[assignment]
+    sock_mod: Any = socket
+    sock_mod.socket = _blocked
+    sock_mod.create_connection = _blocked
 
 
 def _normalize_text(text: str) -> str:
@@ -38,7 +39,8 @@ def _normalize_text(text: str) -> str:
 def _parse_pdf(input_path: Path, max_pages: int, max_chars: int) -> dict[str, Any]:
     import pymupdf
 
-    doc = pymupdf.open(str(input_path))
+    fitz: Any = pymupdf
+    doc = fitz.open(str(input_path))
     try:
         if doc.is_encrypted:
             return {

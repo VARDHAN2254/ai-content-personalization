@@ -39,7 +39,8 @@ pytestmark = pytest.mark.skipif(
 
 
 def _make_pdf(text_body: str) -> bytes:
-    doc = pymupdf.open()
+    fitz: Any = pymupdf
+    doc = fitz.open()
     page = doc.new_page()
     page.insert_text((72, 72), text_body)
     return bytes(doc.tobytes())
