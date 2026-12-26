@@ -1,4 +1,4 @@
-"""SQLAlchemy 2.x ORM models matching 0001_initial_schema and 0002_rate_limit_counters."""
+"""SQLAlchemy ORM entity exports."""
 
 from app.models.entities import (
     AgentRun,
@@ -10,9 +10,12 @@ from app.models.entities import (
     LearnerProfile,
     LearningProgress,
     Lesson,
+    PersonalizedVersion,
     RateLimitCounter,
     SessionRecord,
     User,
+    ValidationResult,
+    WorkflowJob,
 )
 
 __all__ = [
@@ -25,7 +28,10 @@ __all__ = [
     "LearnerProfile",
     "LearningProgress",
     "Lesson",
+    "PersonalizedVersion",
     "RateLimitCounter",
     "SessionRecord",
     "User",
+    "ValidationResult",
+    "WorkflowJob",
 ]
