@@ -220,6 +220,74 @@ def enqueue_lesson_job(
     )
 
 
+def enqueue_document_extraction_job(
+    *,
+    db: Session,
+    owner_user_id: UUID,
+    document_id: UUID,
+    payload_hash: str,
+    idempotency_key: str | None = None,
+    max_attempts: int = MAX_INFRA_ATTEMPTS,
+    now: datetime | None = None,
+) -> tuple[WorkflowJob, bool]:
+    """Enqueue an async document_extraction job using exclusive-arc document_id FK."""
+    ref = _utc_now(now)
+    clean_key = idempotency_key.strip() if idempotency_key and idempotency_key.strip() else None
+
+    if clean_key is not None:
+        existing = _find_idempotent_job(
+            db=db,
+            owner_user_id=owner_user_id,
+            job_type="document_extraction",
+            idempotency_key=clean_key,
+        )
+        if existing is not None:
+            if existing.idempotency_expires_at is None or existing.idempotency_expires_at > ref:
+                if existing.request_payload_hash != payload_hash:
+                    raise AppError(
+                        status_code=422,
+                        code="IDEMPOTENCY_KEY_CONFLICT",
+                        message=(
+                            "Idempotency-Key was already used with a different request payload."
+                        ),
+                    )
+                return existing, False
+            _clear_expired_idempotency(db=db, job_id=existing.id, now=ref)
+            db.flush()
+
+    expires_at = ref + timedelta(hours=IDEMPOTENCY_TTL_HOURS) if clean_key else None
+    job = WorkflowJob(
+        workflow_run_id=uuid4(),
+        owner_user_id=owner_user_id,
+        document_id=document_id,
+        job_type="document_extraction",
+        status="queued",
+        workflow_step="pending",
+        idempotency_key=clean_key,
+        request_payload_hash=payload_hash if clean_key else None,
+        idempotency_expires_at=expires_at,
+        attempt_count=0,
+        max_attempts=max_attempts,
+        run_after=ref,
+        created_at=ref,
+        updated_at=ref,
+    )
+    try:
+        with db.begin_nested():
+            db.add(job)
+            db.flush()
+        return job, True
+    except IntegrityError as exc:
+        err_text = str(exc.orig).lower()
+        if "uq_workflow_jobs_active_document" in err_text:
+            raise AppError(
+                status_code=409,
+                code="CONFLICT",
+                message="An extraction job is already active for this document.",
+            ) from exc
+        raise
+
+
 def claim_next_job(
     *,
     db: Session,

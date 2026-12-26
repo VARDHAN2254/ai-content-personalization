@@ -3,9 +3,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.5.0 |
-| Current Phase | Phase 4 — Topic-Based Content Generation (Active) |
-| Next Gate | Phase 4 Exit Review (Human Approval Required Before Phase 5) |
+| Document Version | 1.6.0 |
+| Current Phase | Phase 5 — Document Personalization (Active) |
+| Next Gate | Phase 5 Exit Review (Human Approval Required Before Phase 6) |
 
 ---
 

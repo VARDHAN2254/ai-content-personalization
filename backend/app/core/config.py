@@ -73,12 +73,21 @@ class Settings(BaseSettings):
     workflow_timeout_seconds: int = Field(default=120, ge=15, le=300)
     max_daily_lessons_per_user: int = Field(default=20, ge=1, le=500)
 
-    # Document limits (DEC-07 approved defaults)
+    # Document limits (DEC-07 approved defaults) & parser sandbox
     max_pdf_docx_bytes: int = Field(default=10_485_760, ge=1)
     max_txt_bytes: int = Field(default=2_097_152, ge=1)
     sync_txt_max_bytes: int = Field(default=262_144, ge=1)
     max_pdf_pages: int = Field(default=50, ge=1)
     max_extracted_chars: int = Field(default=200_000, ge=1)
+    doc_parse_cpu_limit_s: int = Field(default=10, ge=1, le=60)
+    doc_parse_memory_limit_mb: int = Field(default=512, ge=128, le=2048)
+    doc_parse_timeout_s: int = Field(default=15, ge=2, le=60)
+    docx_max_uncompressed_bytes: int = Field(default=52_428_800, ge=1)
+    docx_max_compression_ratio: float = Field(default=25.0, ge=1.0)
+
+    # Object storage adapter (DEC-04 pending; local temp dir for dev/CI)
+    object_storage_backend: Literal["local"] = "local"
+    local_storage_root: str = ""
 
     @property
     def cors_origins_list(self) -> list[str]:

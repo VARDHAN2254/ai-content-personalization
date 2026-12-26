@@ -166,6 +166,11 @@ export function LessonDetailPage() {
           <h1 className="mt-1 text-2xl font-bold text-slate-900">
             {lesson?.title ?? "Lesson"}
           </h1>
+          {lesson?.source_document_deleted ? (
+            <span className="mt-2 inline-block rounded-full bg-amber-100 px-3 py-0.5 text-xs font-medium text-amber-900">
+              Source document deleted
+            </span>
+          ) : null}
         </div>
         {lesson?.baseline_content && !isJobActive ? (
           <button
@@ -262,7 +267,28 @@ export function LessonDetailPage() {
 
       <div className="rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
         {selectedVersion ? (
-          <SafeMarkdown content={selectedVersion.content_markdown} />
+          <>
+            <SafeMarkdown content={selectedVersion.content_markdown} />
+            {selectedVersion.structured_sections.length > 0 ? (
+              <div className="mt-6 border-t border-slate-200 pt-4 text-xs text-slate-600">
+                <p className="font-semibold text-slate-700">Source section citations</p>
+                <ul className="mt-2 space-y-1">
+                  {selectedVersion.structured_sections.map((sec, idx) => {
+                    const heading = typeof sec.heading === "string" ? sec.heading : `Section ${idx + 1}`;
+                    const refs = Array.isArray(sec.source_section_indices)
+                      ? sec.source_section_indices.filter((x): x is number => typeof x === "number")
+                      : [];
+                    if (refs.length === 0) return null;
+                    return (
+                      <li key={`${heading}-${idx}`}>
+                        {heading}: section(s) {refs.join(", ")}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+          </>
         ) : (
           <p className="text-sm text-slate-600">
             No validated personalized version is available yet.

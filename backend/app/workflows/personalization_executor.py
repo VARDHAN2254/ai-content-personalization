@@ -159,6 +159,7 @@ def execute_claimed_personalization_job(
         topic_input = lesson.topic_input or lesson.title
         existing_baseline_md = lesson.baseline_content
         existing_baseline_sections = lesson.baseline_sections_json
+        lesson_source_type = lesson.source_type
         title_hint = lesson.title
         llm_client = llm_client_factory(lesson, eff_prefs, job.workflow_run_id)
 
@@ -279,13 +280,19 @@ def execute_claimed_personalization_job(
     def _validate_node(state: PersonalizationState) -> PersonalizationState:
         _guard_step("validating")
         attempt_num = min(state.get("revision_count", 0) + 1, 2)
+        source_sec_count = (
+            len(state.get("baseline_sections_json", []))
+            if lesson_source_type == "document"
+            else None
+        )
         res = run_validation_agent(
             llm_client=llm_client,
             workflow_run_id=job.workflow_run_id,
             attempt_number=attempt_num,
-            topic_input=topic_input,
+            topic_input=state.get("baseline_markdown") or topic_input,
             preference=state["preference"],
             draft=state["draft"],
+            source_section_count=source_sec_count,
             timeout_s=llm_timeout_s,
         )
         with db_factory() as db:
@@ -380,7 +387,7 @@ def execute_claimed_personalization_job(
     initial_state: PersonalizationState = {
         "workflow_run_id": job.workflow_run_id,
         "lesson_id": lesson_id,
-        "source_type": "topic",
+        "source_type": "document" if lesson_source_type == "document" else "topic",
         "revision_count": 0,
         "workflow_step": "pending",
     }
