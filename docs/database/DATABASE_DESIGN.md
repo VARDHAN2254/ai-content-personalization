@@ -6,7 +6,7 @@
 | Document Version | 1.3.0-draft |
 | Target DBMS | Neon PostgreSQL (PostgreSQL 16+) |
 | ORM / Migrations | SQLAlchemy 2.x + Alembic |
-| Status | Awaiting Human Approval (`DEC-01`, `DEC-03`, `DEC-06`, `DEC-10`, `DEC-16` Pending — recommendations are not approved) |
+| Status | Phase 1 Approved; `DEC-01`, `DEC-03`, `DEC-06` (Exclusive-Arc FKs), `DEC-07`, `DEC-11`, `DEC-13`, `DEC-15`, `DEC-16` (Option A) Approved |
 
 ---
 
@@ -35,7 +35,7 @@
 
 ## 2. Entity-Relationship Diagram
 
-> Dashed conceptual links (`email_otp_challenges` matched by normalized `email`, and `workflow_jobs` polymorphic `(resource_type, resource_id)`) are intentionally **not** enforced by single-column FKs; all solid lines represent DB-enforced foreign keys (see §8 for DDL creation order handling the deferred `created_by_agent_run_id` FK).
+> Dashed conceptual links (`email_otp_challenges` matched by normalized `email`) are intentionally **not** enforced by single-column FKs; all solid lines represent DB-enforced foreign keys (including `workflow_jobs` exclusive-arc composite ownership FKs; see §8 for DDL creation order handling the deferred `created_by_agent_run_id` FK).
 
 ```mermaid
 erDiagram
@@ -307,7 +307,8 @@ erDiagram
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 
 **Constraints & Indexes (No Circular FK to `agent_runs`!):**
-- `UNIQUE (id, lesson_id)` (referenced by `agent_runs(feedback_id, lesson_id)` — **acyclic**!).
+- `UNIQUE (id, lesson_id)` (referenced by `agent_runs(feedback_id, lesson_id)` — no direct reverse FK on `feedback`).
+- `UNIQUE (id, user_id)` (referenced by `workflow_jobs(feedback_id, owner_user_id)` exclusive-arc composite ownership FK).
 - Ownership composite FK: `FOREIGN KEY (lesson_id, user_id) REFERENCES lessons(id, owner_user_id) ON DELETE CASCADE` (guarantees user can only submit feedback on their own lesson).
 - Version consistency composite FK: `FOREIGN KEY (personalized_version_id, lesson_id) REFERENCES personalized_versions(id, lesson_id) ON DELETE CASCADE` (guarantees version belongs to that exact lesson).
 - `CHECK ((recommendation_status IN ('accepted', 'dismissed')) = (recommendation_responded_at IS NOT NULL))`.
@@ -379,16 +380,17 @@ erDiagram
 **Indexes:** `(occurred_at DESC)`; `(event_type, occurred_at DESC)`; `(actor_user_id, occurred_at DESC)`; `(target_user_id, occurred_at DESC)`.
 **Append-only policy:** Application role has `INSERT`/`SELECT` only on `auth_audit_logs` (no `UPDATE`/`DELETE` outside retention job).
 
-### 5.3 `workflow_jobs` *(Proposed — Pending `DEC-06` Approval)*
-> Required if Option (B) (PostgreSQL-backed durable job runner) is approved under `DEC-06`. Supports atomic claiming, worker leases, retries, crash recovery, cancellation, idempotency, and duplicate prevention without adding Redis.
+### 5.3 `workflow_jobs` *(Approved — `DEC-06` Option B, Exclusive-Arc Nullable FKs)*
+> PostgreSQL-backed durable job runner approved under `DEC-06`. Supports atomic claiming, worker leases, retries, crash recovery, cancellation, idempotency, DB-enforced composite ownership FKs, and duplicate prevention without adding Redis.
 
 | Column | Type | Constraints / Notes |
 | --- | --- | --- |
 | `id` | `UUID` | PK (`job_id` in `AsyncJobResponse`) |
 | `workflow_run_id` | `UUID` | `NOT NULL UNIQUE` (links directly to `agent_runs.workflow_run_id` & `validation_results.workflow_run_id`) |
 | `owner_user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`), `NOT NULL` |
-| `resource_type` | `job_resource_type` | `NOT NULL` (`lesson`, `document`, `feedback`) |
-| `resource_id` | `UUID` | `NOT NULL` (service verifies `owner_user_id` ownership prior to enqueue; polymorphic trade-off noted below) |
+| `lesson_id` | `UUID` | Nullable; composite FK `(lesson_id, owner_user_id) REFERENCES lessons(id, owner_user_id) ON DELETE CASCADE` |
+| `document_id` | `UUID` | Nullable; composite FK `(document_id, owner_user_id) REFERENCES documents(id, owner_user_id) ON DELETE CASCADE` |
+| `feedback_id` | `UUID` | Nullable; composite FK `(feedback_id, owner_user_id) REFERENCES feedback(id, user_id) ON DELETE CASCADE` |
 | `job_type` | `job_type` | `NOT NULL` |
 | `status` | `job_status` | `NOT NULL DEFAULT 'queued'` |
 | `workflow_step` | `VARCHAR(48)` | `NOT NULL DEFAULT 'pending'` |
@@ -413,13 +415,26 @@ erDiagram
 | `completed_at` | `TIMESTAMPTZ` | Nullable |
 
 **Constraints, Indexes & Atomic Protocol:**
+- **Exclusive-arc target constraint:** `CHECK (num_nonnulls(lesson_id, document_id, feedback_id) = 1)`.
+- **`job_type` consistency constraint:**
+  ```sql
+  CHECK (
+    (job_type IN ('topic_personalization', 'document_personalization', 're_personalization') AND lesson_id IS NOT NULL)
+    OR (job_type = 'document_extraction' AND document_id IS NOT NULL)
+    OR (job_type = 'feedback_analysis' AND feedback_id IS NOT NULL)
+  )
+  ```
 - `CHECK (attempt_count <= max_attempts)`.
 - `CHECK (status <> 'running' OR (locked_by IS NOT NULL AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL))`.
 - `CHECK (status <> 'cancelled' OR cancelled_at IS NOT NULL)`.
 - Atomic claim index: `(status, run_after)` `WHERE status IN ('queued', 'retry_scheduled')` (queried with `SELECT ... FOR UPDATE SKIP LOCKED`).
 - Crash-recovery sweeper index: `(lease_expires_at)` `WHERE status = 'running'`.
-- Duplicate active-job prevention: `UNIQUE (resource_type, resource_id, job_type) WHERE status IN ('queued', 'running', 'retry_scheduled')`.
+- **Three per-target active-job partial unique indexes (duplicate prevention):**
+  - `UNIQUE (lesson_id, job_type) WHERE lesson_id IS NOT NULL AND status IN ('queued', 'running', 'retry_scheduled')`
+  - `UNIQUE (document_id, job_type) WHERE document_id IS NOT NULL AND status IN ('queued', 'running', 'retry_scheduled')`
+  - `UNIQUE (feedback_id, job_type) WHERE feedback_id IS NOT NULL AND status IN ('queued', 'running', 'retry_scheduled')`
 - Idempotency uniqueness: `UNIQUE (owner_user_id, job_type, idempotency_key) WHERE idempotency_key IS NOT NULL`.
+- **API Mapping Note:** API `AsyncJobResponse` continues to expose `resource_type` (`lesson|document|feedback`) and `resource_id` derived directly from whichever exclusive-arc FK column is non-null.
 - **Idempotency Expiration, Cleanup & Concurrent Reuse Protocol:**
   1. A partial unique index cannot reference `now()` directly; therefore, **24-hour expiration is enforced cooperatively** by the enqueue transaction and a periodic cleanup job.
   2. **On submit with `Idempotency-Key`:** Look up `(owner_user_id, job_type, idempotency_key)` inside a transaction:
@@ -428,7 +443,6 @@ erDiagram
   3. **Concurrent reuse race:** If two requests simultaneously pass expiry or race on insert and hit PostgreSQL `23505` (unique violation), retry step 2 once (max `1` retry) so the second caller either observes the newly inserted unexpired row or resolves the conflict cleanly.
   4. **Periodic cleanup:** A scheduled maintenance job nulls `idempotency_key` and `request_payload_hash` on all rows where `idempotency_expires_at <= now()` (decoupled from terminal job row deletion at `30d`/`90d`), keeping the partial index compact.
 - **Transactional Persistence & Partial-Failure Recovery:** Final completion runs in **one atomic DB transaction** guarded by `WHERE id = :job_id AND lease_token = :tok AND cancel_requested_at IS NULL`: insert `personalized_versions`, insert `validation_results`, bump `lessons.current_version_number`/`workflow_status = 'completed'`, and set `workflow_jobs.status = 'completed'`, `result_version_id`, `completed_at`. If any earlier node crashes before commit, transaction rollback leaves `lessons.current_version_number` unchanged, prior versions intact, and earlier `agent_runs` traceable via `workflow_run_id`.
-- *Polymorphic FK Trade-off:* Because `resource_id` spans `lessons`, `documents`, and `feedback`, PostgreSQL cannot enforce a single FK on `resource_id`. Ownership is enforced atomically inside the enqueue service transaction and verified again before execution. Alternative: separate nullable FK columns (`lesson_id`, `document_id`, `feedback_id`) with an exclusive-arc `CHECK` constraint if DB-level FK enforcement is preferred (`DEC-06`).
 - *(Note on `NFR-PRIV-05`: Consent notice version & acceptance timestamp storage—either columns on `users` or a dedicated consent table—requires separate human approval prior to Phase 3/4.)*
 
 ---

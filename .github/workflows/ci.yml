@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "feat/*"
+      - "fix/*"
+      - "test/*"
+      - "chore/*"
+      - "docs/*"
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: Contracts (OpenAPI + Agent JSON Schemas)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pyyaml==6.0.5 jsonschema==4.26.0
+      - name: Validate OpenAPI YAML and Agent JSON Schemas
+        run: |
+          python - <<'EOF'
+          import json, pathlib, yaml
+          doc = yaml.safe_load(pathlib.Path("contracts/openapi.yaml").read_text(encoding="utf-8"))
+          assert doc["openapi"].startswith("3.1"), "Expected OpenAPI 3.1"
+          missing = []
+          def walk_openapi(obj):
+              if isinstance(obj, dict):
+                  if "$ref" in obj and obj["$ref"].startswith("#/"):
+                      cur = doc
+                      for p in obj["$ref"][2:].split("/"):
+                          if p not in cur:
+                              missing.append(obj["$ref"]); return
+                          cur = cur[p]
+                  for v in obj.values(): walk_openapi(v)
+              elif isinstance(obj, list):
+                  for v in obj: walk_openapi(v)
+          walk_openapi(doc)
+          assert not missing, f"Broken OpenAPI refs: {missing}"
+          schemas = sorted(pathlib.Path("contracts/agent-schemas").glob("*.json"))
+          assert len(schemas) == 6, f"Expected 6 agent schemas, found {len(schemas)}"
+          for p in schemas:
+              json.loads(p.read_text(encoding="utf-8"))
+          print("Contracts OK")
+          EOF
+
+  backend:
+    name: Backend (lint, typecheck, bandit, pytest, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.lock && pip install --no-deps -e .
+      - run: ruff check app tests
+      - run: mypy app tests
+      - run: bandit -r app -c pyproject.toml
+      - run: pytest
+      - run: pip-audit
+
+  frontend:
+    name: Frontend (lint, typecheck, vitest, build, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high
+
+  secret-scan:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

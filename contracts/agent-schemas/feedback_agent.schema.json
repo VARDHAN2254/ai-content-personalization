@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-content-personalization.local/contracts/agent-schemas/feedback_agent.schema.json",
+  "title": "Feedback Agent Output Schema",
+  "description": "Structured recommendation produced by Agent 5 (feedback_agent) in independent feedback_graph. Never silently mutates learner_profiles.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "has_recommendation",
+    "summary",
+    "recommended_changes",
+    "confidence",
+    "requires_user_confirmation"
+  ],
+  "properties": {
+    "has_recommendation": { "type": "boolean" },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 600 },
+    "recommended_changes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "learning_level": { "$ref": "workflow_common.schema.json#/$defs/learning_level" },
+        "explanation_style": { "$ref": "workflow_common.schema.json#/$defs/explanation_style" },
+        "content_length": { "$ref": "workflow_common.schema.json#/$defs/content_length" }
+      }
+    },
+    "rationale": {
+      "type": ["string", "null"],
+      "maxLength": 600
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "requires_user_confirmation": {
+      "type": "boolean",
+      "const": true,
+      "description": "Invariant: Feedback Agent recommendations ALWAYS require explicit user confirmation."
+    }
+  }
+}

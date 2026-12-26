@@ -1,0 +1,28 @@
+# Four-Agent Ownership Matrix (DEC-13 Approved)
+# Replace @VARDHAN2254 with specialized team/bot handles if separate GitHub accounts are used.
+
+* @VARDHAN2254
+
+/frontend/src/ @VARDHAN2254
+/frontend/public/ @VARDHAN2254
+/frontend/tests/ @VARDHAN2254
+
+/backend/app/api/ @VARDHAN2254
+/backend/app/auth/ @VARDHAN2254
+/backend/app/core/ @VARDHAN2254
+/backend/app/models/ @VARDHAN2254
+/backend/app/schemas/ @VARDHAN2254
+/backend/app/repositories/ @VARDHAN2254
+/backend/app/services/ @VARDHAN2254
+/backend/app/document_processing/ @VARDHAN2254
+/backend/migrations/ @VARDHAN2254
+
+/backend/app/agents/ @VARDHAN2254
+/backend/app/workflows/ @VARDHAN2254
+/backend/app/ai/ @VARDHAN2254
+
+/.github/ @VARDHAN2254
+/scripts/ @VARDHAN2254
+/docs/ @VARDHAN2254
+/contracts/ @VARDHAN2254
+/backend/tests/ @VARDHAN2254

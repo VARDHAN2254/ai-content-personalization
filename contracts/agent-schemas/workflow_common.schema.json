@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-content-personalization.local/contracts/agent-schemas/workflow_common.schema.json",
+  "title": "Shared AI Workflow Definitions",
+  "description": "Common enums, run envelope, and validation-safety constraints shared across all 5 application agents.",
+  "$defs": {
+    "learning_level": {
+      "type": "string",
+      "enum": ["beginner", "intermediate", "advanced"]
+    },
+    "explanation_style": {
+      "type": "string",
+      "enum": ["concise", "step_by_step", "analogy_rich", "socratic", "example_driven"]
+    },
+    "content_length": {
+      "type": "string",
+      "enum": ["short", "medium", "long"]
+    },
+    "source_type": {
+      "type": "string",
+      "enum": ["topic", "document"]
+    },
+    "agent_name": {
+      "type": "string",
+      "enum": [
+        "preference_agent",
+        "adaptation_agent",
+        "validation_agent",
+        "delivery_agent",
+        "feedback_agent"
+      ]
+    },
+    "validation_overall_status": {
+      "type": "string",
+      "enum": ["passed", "passed_with_warnings", "failed"]
+    },
+    "revision_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "0 = initial draft passed; 1 = revised once after retryable validation failure."
+    },
+    "workflow_envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workflow_run_id", "lesson_id", "source_type", "attempt_number"],
+      "properties": {
+        "workflow_run_id": { "type": "string", "format": "uuid" },
+        "lesson_id": { "type": "string", "format": "uuid" },
+        "source_type": { "$ref": "#/$defs/source_type" },
+        "attempt_number": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "feedback_id": { "type": ["string", "null"], "format": "uuid" }
+      }
+    }
+  }
+}
