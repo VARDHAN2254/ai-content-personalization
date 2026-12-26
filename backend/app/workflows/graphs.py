@@ -1,6 +1,6 @@
-"""Independent LangGraph skeletons for personalization_graph and feedback_graph."""
+"""Independent LangGraph workflows for personalization_graph and feedback_graph."""
 
-from typing import Literal, TypedDict
+from typing import Literal, Protocol, TypedDict
 from uuid import UUID
 
 from langgraph.graph import END, START, StateGraph
@@ -28,11 +28,22 @@ class PersonalizationState(TypedDict, total=False):
     workflow_step: str
     preference: PreferenceAnalysisOutput
     baseline_ready: bool
+    baseline_title: str
+    baseline_markdown: str
+    baseline_sections_json: list[dict[str, object]]
     draft: AdaptationOutput
     validation: ValidationOutput
     delivery: DeliveryOutput
+    delivery_agent_run_id: UUID | None
+    validation_agent_run_id: UUID | None
     terminal_status: Literal["completed", "failed", "timed_out", "cancelled"]
     error_code: str | None
+
+
+class PersonalizationNodeFn(Protocol):
+    """Protocol matching LangGraph's _Node(state) signature for mypy strict checks."""
+
+    def __call__(self, state: PersonalizationState) -> PersonalizationState: ...
 
 
 class FeedbackState(TypedDict, total=False):
@@ -53,6 +64,8 @@ def route_after_validation(
     state: PersonalizationState,
 ) -> Literal["deliver", "revise", "fail"]:
     """Strict non-downgrade gate: failed validation NEVER converts to passed_with_warnings."""
+    if state.get("terminal_status") in {"cancelled", "timed_out", "failed"}:
+        return "fail"
     validation = state.get("validation")
     if validation is None:
         return "fail"
@@ -90,11 +103,13 @@ def _revise_node(state: PersonalizationState) -> PersonalizationState:
 
 
 def _fail_node(state: PersonalizationState) -> PersonalizationState:
+    if state.get("terminal_status") in {"cancelled", "timed_out"}:
+        return state
     return {
         **state,
         "workflow_step": "failed",
         "terminal_status": "failed",
-        "error_code": "VALIDATION_FAILED",
+        "error_code": state.get("error_code") or "VALIDATION_FAILED",
     }
 
 
@@ -107,20 +122,29 @@ def _feedback_analyze_node(state: FeedbackState) -> FeedbackState:
     return {**state, "terminal_status": "completed"}
 
 
-def build_personalization_graph() -> CompiledStateGraph[
+def build_personalization_graph(
+    *,
+    preference_node: PersonalizationNodeFn | None = None,
+    prepare_baseline_node: PersonalizationNodeFn | None = None,
+    adaptation_node: PersonalizationNodeFn | None = None,
+    validation_node: PersonalizationNodeFn | None = None,
+    revise_node: PersonalizationNodeFn | None = None,
+    delivery_node: PersonalizationNodeFn | None = None,
+    fail_node: PersonalizationNodeFn | None = None,
+) -> CompiledStateGraph[
     PersonalizationState, None, PersonalizationState, PersonalizationState
 ]:
-    """Compile Workflow A skeleton (Mode A & Mode B shared pipeline)."""
+    """Compile Workflow A (Mode A & Mode B shared pipeline)."""
     graph: StateGraph[
         PersonalizationState, None, PersonalizationState, PersonalizationState
     ] = StateGraph(PersonalizationState)
-    graph.add_node("preference_agent", _preference_node)
-    graph.add_node("prepare_baseline", _prepare_baseline_node)
-    graph.add_node("adaptation_agent", _adaptation_node)
-    graph.add_node("validation_agent", _validation_node)
-    graph.add_node("revise", _revise_node)
-    graph.add_node("delivery_agent", _deliver_node)
-    graph.add_node("fail", _fail_node)
+    graph.add_node("preference_agent", preference_node or _preference_node)
+    graph.add_node("prepare_baseline", prepare_baseline_node or _prepare_baseline_node)
+    graph.add_node("adaptation_agent", adaptation_node or _adaptation_node)
+    graph.add_node("validation_agent", validation_node or _validation_node)
+    graph.add_node("revise", revise_node or _revise_node)
+    graph.add_node("delivery_agent", delivery_node or _deliver_node)
+    graph.add_node("fail", fail_node or _fail_node)
 
     graph.add_edge(START, "preference_agent")
     graph.add_edge("preference_agent", "prepare_baseline")

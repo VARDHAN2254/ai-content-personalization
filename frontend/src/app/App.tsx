@@ -4,6 +4,8 @@ import { LoginPage } from "../features/auth/LoginPage";
 import { ProtectedRoute } from "../features/auth/ProtectedRoute";
 import { SessionsPage } from "../features/auth/SessionsPage";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
+import { LessonDetailPage } from "../features/lessons/LessonDetailPage";
+import { LessonsPage } from "../features/lessons/LessonsPage";
 import { ProfilePage } from "../features/profile/ProfilePage";
 
 function AppShell() {
@@ -32,6 +34,9 @@ function AppShell() {
                 <Link to="/dashboard" className="text-slate-700 hover:text-slate-900">
                   Dashboard
                 </Link>
+                <Link to="/lessons" className="text-slate-700 hover:text-slate-900">
+                  Lessons
+                </Link>
                 <Link to="/profile" className="text-slate-700 hover:text-slate-900">
                   Preferences
                 </Link>
@@ -49,7 +54,7 @@ function AppShell() {
             ) : (
               <>
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
-                  Phase 3 Auth &amp; Profiles
+                  Phase 4 Mode A Generation
                 </span>
                 <Link
                   to="/login"
@@ -94,6 +99,22 @@ function AppShell() {
             element={
               <ProtectedRoute>
                 <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/lessons"
+            element={
+              <ProtectedRoute>
+                <LessonsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/lessons/:lessonId"
+            element={
+              <ProtectedRoute>
+                <LessonDetailPage />
               </ProtectedRoute>
             }
           />

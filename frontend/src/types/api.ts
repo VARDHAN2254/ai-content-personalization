@@ -175,3 +175,59 @@ export interface DashboardResponse {
   recent_documents: DocumentSummary[];
   pending_recommendations: FeedbackSummary[];
 }
+
+export type ValidationOverallStatus = "passed" | "passed_with_warnings" | "failed";
+
+export interface ValidationCheckDto {
+  check_name: string;
+  kind: "deterministic" | "ai_assisted";
+  passed: boolean;
+  severity: "info" | "warning" | "error";
+  message: string;
+}
+
+export interface UnsupportedClaimDto {
+  section_index: number;
+  excerpt: string;
+  reason: string;
+  severity: "low" | "high";
+}
+
+export interface ValidationSummary {
+  workflow_run_id: string;
+  attempt_number: number;
+  overall_status: ValidationOverallStatus;
+  objective_coverage_score: number | null;
+  source_consistency_score: number | null;
+  difficulty_alignment_score: number | null;
+  checks: ValidationCheckDto[];
+  unsupported_claims: UnsupportedClaimDto[];
+  disclaimer: string;
+  created_at: string;
+}
+
+export interface LessonDetail extends LessonSummary {
+  baseline_content: string | null;
+  latest_validation_summary: ValidationSummary | null;
+}
+
+export interface VersionSummary {
+  id: string;
+  lesson_id: string;
+  version_number: number;
+  revision_count: number;
+  preference_snapshot: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface PersonalizedVersionDetail extends VersionSummary {
+  content_markdown: string;
+  structured_sections: Record<string, unknown>[];
+  validation_result: ValidationSummary | null;
+}
+
+export interface CreateTopicLessonPayload {
+  topic: string;
+  title?: string;
+  learning_objectives?: string[];
+}

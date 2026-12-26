@@ -3,9 +3,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.4.0 |
-| Current Phase | Phase 3 — Authentication & Learner Profiles (Active) |
-| Next Gate | Phase 3 Exit Review (Human Approval Required Before Phase 4) |
+| Document Version | 1.5.0 |
+| Current Phase | Phase 4 — Topic-Based Content Generation (Active) |
+| Next Gate | Phase 4 Exit Review (Human Approval Required Before Phase 5) |
 
 ---
 
