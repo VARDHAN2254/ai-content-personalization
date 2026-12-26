@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: pip install pyyaml==6.0.5 jsonschema==4.26.0
@@ -81,7 +81,7 @@ jobs:
       DATABASE_MIGRATION_URL: postgresql+psycopg://ci_user:ci_password@127.0.0.1:5432/personalization_ci
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: pip install -r requirements.lock && pip install --no-deps -e .
