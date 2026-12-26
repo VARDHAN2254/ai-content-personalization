@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -386,7 +386,10 @@ def execute_claimed_personalization_job(
     }
 
     try:
-        final_state: PersonalizationState = graph.invoke(initial_state)
+        raw_state = graph.invoke(initial_state)
+        if not isinstance(raw_state, dict):
+            raise RuntimeError("Workflow graph returned non-dict terminal state.")
+        final_state = cast(PersonalizationState, raw_state)
     except _LeaseLostError:
         return "lease_lost"
     except _JobCancelledError:

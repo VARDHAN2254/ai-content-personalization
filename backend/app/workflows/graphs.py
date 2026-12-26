@@ -1,7 +1,6 @@
 """Independent LangGraph workflows for personalization_graph and feedback_graph."""
 
-from collections.abc import Callable
-from typing import Literal, TypedDict
+from typing import Literal, Protocol, TypedDict
 from uuid import UUID
 
 from langgraph.graph import END, START, StateGraph
@@ -41,7 +40,10 @@ class PersonalizationState(TypedDict, total=False):
     error_code: str | None
 
 
-PersonalizationNodeFn = Callable[[PersonalizationState], PersonalizationState]
+class PersonalizationNodeFn(Protocol):
+    """Protocol matching LangGraph's _Node(state) signature for mypy strict checks."""
+
+    def __call__(self, state: PersonalizationState) -> PersonalizationState: ...
 
 
 class FeedbackState(TypedDict, total=False):
