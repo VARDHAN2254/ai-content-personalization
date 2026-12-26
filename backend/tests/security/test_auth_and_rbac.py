@@ -461,7 +461,7 @@ def test_session_expiry_revoke_all_and_rbac_idor_admin_guards(
             ).scalar_one(),
             source_type="topic",
             title="Alice Private Lesson",
-            topic_prompt="Recursion",
+            topic_input="Recursion",
             baseline_content="Baseline",
         )
         db.add(lesson)
