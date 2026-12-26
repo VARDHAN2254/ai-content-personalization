@@ -56,20 +56,44 @@ jobs:
           EOF
 
   backend:
-    name: Backend (lint, typecheck, bandit, pytest, audit)
+    name: Backend (lint, typecheck, bandit, migrations, pytest, audit)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: personalization_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci_user -d personalization_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     defaults:
       run:
         working-directory: backend
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://ci_user:ci_password@127.0.0.1:5432/personalization_ci
+      DATABASE_MIGRATION_URL: postgresql+psycopg://ci_user:ci_password@127.0.0.1:5432/personalization_ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
       - run: pip install -r requirements.lock && pip install --no-deps -e .
-      - run: ruff check app tests
-      - run: mypy app tests
+      - run: ruff check app tests alembic
+      - run: mypy app tests alembic
       - run: bandit -r app -c pyproject.toml
+      - name: Verify Alembic single head and upgrade/downgrade/upgrade
+        run: |
+          python -c "import subprocess, sys; out = subprocess.check_output(['alembic', 'heads'], text=True).strip().splitlines(); assert len(out) == 1, f'Expected 1 head, got {out}'; print('Single head OK:', out[0])"
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
       - run: pytest
       - run: pip-audit
 
@@ -92,6 +116,25 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm audit --audit-level=high
+
+  e2e:
+    name: E2E Smoke (Playwright Chromium)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:e2e
 
   secret-scan:
     name: Secret Scan (gitleaks)
