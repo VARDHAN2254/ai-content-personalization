@@ -16,6 +16,12 @@ from app.repositories.document_repo import DocumentRepository
 from app.repositories.lesson_repo import LessonRepository
 from app.schemas.auth import LessonSummaryDto
 from app.schemas.documents import CreateDocumentLessonPayload
+from app.schemas.feedback import (
+    DiffBlockDto,
+    DiffResponseDto,
+    DiffSegmentDto,
+    DiffSummaryDto,
+)
 from app.schemas.lessons import (
     AsyncJobResponse,
     CreateTopicLessonPayload,
@@ -28,6 +34,7 @@ from app.schemas.lessons import (
     VersionPage,
     VersionSummaryDto,
 )
+from app.services.diff_engine import compute_text_diff
 from app.workflows.job_runner import compute_payload_hash, enqueue_lesson_job
 
 router = APIRouter(prefix="/lessons", tags=["Lessons"])
@@ -442,4 +449,84 @@ async def get_lesson_version(
         content_markdown=version.content_markdown,
         structured_sections=list(version.structured_sections),
         validation_result=_validation_summary(vr) if vr else None,
+    )
+
+
+@router.get("/{lesson_id}/diff", response_model=DiffResponseDto)
+async def get_lesson_diff(
+    lesson_id: UUID,
+    base: Annotated[str, Query(min_length=1)],
+    target: Annotated[UUID, Query()],
+    user: Annotated[User, Depends(require_verified_user)],
+    db: Annotated[Session, Depends(get_db_session)],
+) -> DiffResponseDto:
+    """Deterministic block + inline diff (baseline <-> version OR version <-> version)."""
+    repo = LessonRepository(db)
+    lesson = repo.get_owned_lesson(lesson_id=lesson_id, owner_user_id=user.id)
+    if lesson is None:
+        raise AppError(status_code=404, code="NOT_FOUND", message="Lesson not found.")
+
+    target_ver = repo.get_lesson_version(lesson_id=lesson.id, version_id=target)
+    if target_ver is None:
+        raise AppError(status_code=404, code="NOT_FOUND", message="Target version not found.")
+
+    if base == "baseline":
+        if not lesson.baseline_content:
+            raise AppError(
+                status_code=422,
+                code="VALIDATION_ERROR",
+                message="Baseline content is not available for this lesson.",
+            )
+        base_text = lesson.baseline_content
+        base_meta: dict[str, object] = {"kind": "baseline", "label": "Baseline"}
+    else:
+        try:
+            base_uuid = UUID(base)
+        except ValueError as exc:
+            raise AppError(
+                status_code=422,
+                code="VALIDATION_ERROR",
+                message="Query param 'base' must be 'baseline' or a version UUID.",
+            ) from exc
+        base_ver = repo.get_lesson_version(lesson_id=lesson.id, version_id=base_uuid)
+        if base_ver is None:
+            raise AppError(status_code=404, code="NOT_FOUND", message="Base version not found.")
+        base_text = base_ver.content_markdown
+        base_meta = {
+            "kind": "version",
+            "id": str(base_ver.id),
+            "version_number": base_ver.version_number,
+            "label": f"v{base_ver.version_number}",
+        }
+
+    computed = compute_text_diff(base_text, target_ver.content_markdown)
+    vr = repo.get_validation_for_version(lesson_id=lesson.id, version_id=target_ver.id)
+    val_status: Literal["passed", "passed_with_warnings", "failed"] = (
+        vr.overall_status if vr is not None else "passed"  # type: ignore[assignment]
+    )
+    return DiffResponseDto(
+        lesson_id=lesson.id,
+        base=base_meta,
+        target={
+            "kind": "version",
+            "id": str(target_ver.id),
+            "version_number": target_ver.version_number,
+            "label": f"v{target_ver.version_number}",
+        },
+        summary=DiffSummaryDto(
+            added_blocks=computed.added_blocks,
+            removed_blocks=computed.removed_blocks,
+            modified_blocks=computed.modified_blocks,
+        ),
+        blocks=[
+            DiffBlockDto(
+                change_type=b.change_type,
+                base_text=b.base_text,
+                target_text=b.target_text,
+                segments=[DiffSegmentDto(op=s.op, text=s.text) for s in b.segments],
+            )
+            for b in computed.blocks
+        ],
+        preference_snapshot=dict(target_ver.preference_snapshot),
+        validation_status=val_status,
     )

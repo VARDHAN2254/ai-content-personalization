@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
 from app.api.documents import router as documents_router
+from app.api.feedback import router as feedback_router
 from app.api.health import router as health_router
 from app.api.jobs import router as jobs_router
 from app.api.learner import router as learner_router
@@ -43,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(learner_router, prefix=cfg.api_prefix)
     app.include_router(documents_router, prefix=cfg.api_prefix)
     app.include_router(lessons_router, prefix=cfg.api_prefix)
+    app.include_router(feedback_router, prefix=cfg.api_prefix)
     app.include_router(jobs_router, prefix=cfg.api_prefix)
     app.include_router(admin_router, prefix=cfg.api_prefix)
     return app
