@@ -12,8 +12,10 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.session import get_db_session
 from app.models.entities import Lesson, PersonalizedVersion, User, ValidationResult, WorkflowJob
+from app.repositories.document_repo import DocumentRepository
 from app.repositories.lesson_repo import LessonRepository
 from app.schemas.auth import LessonSummaryDto
+from app.schemas.documents import CreateDocumentLessonPayload
 from app.schemas.lessons import (
     AsyncJobResponse,
     CreateTopicLessonPayload,
@@ -174,6 +176,84 @@ async def create_topic_lesson(
     return job_to_response(job, api_prefix=settings.api_prefix)
 
 
+@router.post(
+    "/from-document", response_model=AsyncJobResponse, status_code=status.HTTP_202_ACCEPTED
+)
+async def create_document_lesson(
+    payload: CreateDocumentLessonPayload,
+    user: Annotated[User, Depends(require_verified_user_csrf)],
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    idempotency_key: Annotated[
+        str | None, Header(alias="Idempotency-Key", max_length=128)
+    ] = None,
+) -> AsyncJobResponse:
+    """Mode B — Queue source-grounded lesson personalization from an uploaded document."""
+    _validate_overrides(
+        payload.preference_overrides.preferred_language if payload.preference_overrides else None
+    )
+    doc_repo = DocumentRepository(db)
+    doc = doc_repo.get_owned_document(document_id=payload.document_id, owner_user_id=user.id)
+    if doc is None:
+        raise AppError(status_code=404, code="NOT_FOUND", message="Document not found.")
+    if doc.status != "ready":
+        raise AppError(
+            status_code=422,
+            code="DOCUMENT_NOT_READY",
+            message="Document extraction must complete before creating a lesson.",
+        )
+
+    sections = doc_repo.list_sections(
+        document_id=doc.id, limit=200, section_ids=payload.section_ids
+    )
+    if not sections:
+        raise AppError(
+            status_code=422,
+            code="VALIDATION_ERROR",
+            message="No matching extracted sections found for this document.",
+        )
+
+    baseline_parts = []
+    baseline_sections_json = []
+    for idx, sec in enumerate(sections):
+        heading = sec.heading or f"Section {idx + 1}"
+        baseline_parts.append(f"## {heading}\n\n{sec.raw_text}")
+        baseline_sections_json.append(
+            {
+                "section_index": idx,
+                "heading": heading,
+                "body_markdown": sec.raw_text,
+                "source_section_index": sec.section_index,
+                "source_page_start": sec.source_page_start,
+                "source_page_end": sec.source_page_end,
+            }
+        )
+    title = (payload.title or doc.original_filename.rsplit(".", 1)[0]).strip()[:300]
+    baseline_md = f"# {title}\n\n" + "\n\n".join(baseline_parts)
+    payload_hash = compute_payload_hash(payload.model_dump(mode="json"))
+
+    lesson = doc_repo.create_document_lesson(
+        owner_user_id=user.id,
+        document_id=doc.id,
+        title=title,
+        baseline_content=baseline_md,
+        baseline_sections_json=baseline_sections_json,
+    )
+    job, created = enqueue_lesson_job(
+        db=db,
+        owner_user_id=user.id,
+        lesson_id=lesson.id,
+        job_type="document_personalization",
+        payload_hash=payload_hash,
+        idempotency_key=idempotency_key,
+        max_daily_quota=settings.max_daily_lessons_per_user,
+    )
+    if not created:
+        db.delete(lesson)
+    db.commit()
+    return job_to_response(job, api_prefix=settings.api_prefix)
+
+
 @router.get("", response_model=LessonPage)
 async def list_lessons(
     user: Annotated[User, Depends(require_verified_user)],
@@ -281,6 +361,12 @@ async def re_personalize_lesson(
     if lesson is None:
         raise AppError(status_code=404, code="NOT_FOUND", message="Lesson not found.")
     if not lesson.baseline_content:
+        if lesson.source_document_deleted_at is not None:
+            raise AppError(
+                status_code=409,
+                code="SOURCE_DOCUMENT_DELETED",
+                message="Source document was deleted and no baseline snapshot exists.",
+            )
         raise AppError(
             status_code=409,
             code="CONFLICT",

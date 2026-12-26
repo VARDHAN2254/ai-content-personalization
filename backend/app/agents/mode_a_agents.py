@@ -201,6 +201,7 @@ def run_validation_agent(
     topic_input: str,
     preference: PreferenceAnalysisOutput,
     draft: AdaptationOutput,
+    source_section_count: int | None = None,
     timeout_s: int = 45,
 ) -> StructuredLLMResult[ValidationOutput]:
     """Run deterministic safety/structure checks + AI-assisted evaluation (non-downgrade!)."""
@@ -316,6 +317,45 @@ def run_validation_agent(
                 message="All required learning objectives are mapped to lesson sections.",
             )
         )
+
+    # 4b. Mode B source-section citation integrity check.
+    if source_section_count is not None:
+        invalid_indices = sorted(
+            {
+                idx
+                for sec in draft.sections
+                for idx in sec.source_section_indices
+                if idx < 0 or idx >= source_section_count
+            }
+        )
+        if invalid_indices:
+            has_blocking_error = True
+            det_checks.append(
+                ValidationCheck(
+                    check_name="source_section_integrity",
+                    kind="deterministic",
+                    passed=False,
+                    severity="error",
+                    message=(
+                        "Draft cited out-of-range source section index/indices: "
+                        f"{', '.join(str(i) for i in invalid_indices)}."
+                    ),
+                )
+            )
+            revision_instructions.append(
+                "Restrict all source_section_indices to range "
+                f"0..{max(0, source_section_count - 1)}."
+            )
+        else:
+            det_checks.append(
+                ValidationCheck(
+                    check_name="source_section_integrity",
+                    kind="deterministic",
+                    passed=True,
+                    severity="info",
+                    message="All source section citations match extracted document sections.",
+                )
+            )
 
     # 5. AI-assisted validation check (wrapped with untrusted delimiters).
     bundle = PromptBundle(
@@ -452,6 +492,7 @@ class ModeADefaultMockLLMClient:
         preferred_language: str,
         content_length: ContentLength,
         workflow_run_id: UUID,
+        source_section_count: int | None = None,
     ) -> None:
         self._topic = topic.strip()
         self._title = (title_hint or f"Understanding {self._topic}").strip()[:300]
@@ -463,6 +504,7 @@ class ModeADefaultMockLLMClient:
         self._language = preferred_language
         self._length = content_length
         self._workflow_run_id = workflow_run_id
+        self._source_section_count = source_section_count
         self.calls: list[tuple[str, str]] = []
 
     def generate_structured(
@@ -548,7 +590,11 @@ class ModeADefaultMockLLMClient:
                     ),
                     key_takeaways=["Verify assumptions before drawing conclusions."],
                     examples=["Compare a basic example with a slightly harder variation."],
-                    source_section_indices=[1],
+                    source_section_indices=[
+                        min(1, max(0, self._source_section_count - 1))
+                        if self._source_section_count is not None
+                        else 1
+                    ],
                 ),
             ]
             payload = AdaptationOutput(

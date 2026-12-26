@@ -15,6 +15,9 @@ dependencies = [
     "authlib==1.10.0",
     "cryptography==51.0.1",
     "email-validator==2.4.0",
+    "pymupdf==1.28.2",
+    "python-docx==1.2.0",
+    "python-multipart==0.0.37",
 ]
 
 [project.optional-dependencies]
