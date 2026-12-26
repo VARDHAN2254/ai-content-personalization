@@ -12,6 +12,9 @@ dependencies = [
     "sqlalchemy==2.1.10",
     "alembic==1.20.1",
     "psycopg[binary]==3.3.11",
+    "authlib==1.10.0",
+    "cryptography==51.0.1",
+    "email-validator==2.4.0",
 ]
 
 [project.optional-dependencies]

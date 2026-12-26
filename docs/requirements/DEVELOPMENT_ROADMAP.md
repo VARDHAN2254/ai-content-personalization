@@ -3,9 +3,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.3.0 |
-| Current Phase | Phase 2 — Project Foundation (Active) |
-| Next Gate | Phase 2 Exit Review (Human Approval Required Before Phase 3) |
+| Document Version | 1.4.0 |
+| Current Phase | Phase 3 — Authentication & Learner Profiles (Active) |
+| Next Gate | Phase 3 Exit Review (Human Approval Required Before Phase 4) |
 
 ---
 
