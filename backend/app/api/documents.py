@@ -15,6 +15,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.session import get_db_session
 from app.document_processing.extractor import extract_document_isolated
+from app.document_processing.s3_storage import S3ObjectStorageAdapter
 from app.document_processing.storage import LocalObjectStorageAdapter, ObjectStorageAdapter
 from app.document_processing.validation import generate_storage_key, validate_upload_bytes
 from app.models.entities import Document, DocumentSection, User
@@ -30,6 +31,14 @@ router = APIRouter(prefix="/documents", tags=["Documents"])
 def get_object_storage(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ObjectStorageAdapter:
+    if settings.object_storage_provider == "s3":
+        return S3ObjectStorageAdapter(
+            bucket=settings.s3_bucket,
+            endpoint_url=settings.aws_endpoint_url_s3,
+            region=settings.aws_region,
+            access_key_id=settings.aws_access_key_id,
+            secret_access_key=settings.aws_secret_access_key,
+        )
     return LocalObjectStorageAdapter(settings.local_storage_root or None)
 
 

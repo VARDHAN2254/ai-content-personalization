@@ -51,9 +51,14 @@ services:
       EMAIL_PROVIDER: mailpit
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
+      # Opt-in staging email (DEC-05): set EMAIL_PROVIDER=resend + RESEND_API_KEY
       AI_PROVIDER: mock
+      LLM_PROVIDER: mock
+      # Opt-in staging LLM (DEC-02): set LLM_PROVIDER=gemini + GEMINI_API_KEY
       OBJECT_STORAGE_BACKEND: local
+      OBJECT_STORAGE_PROVIDER: local
       LOCAL_STORAGE_ROOT: /tmp/acp_private_object_storage
+      # Opt-in staging storage (DEC-04): set OBJECT_STORAGE_PROVIDER=s3 + S3_BUCKET/AWS_* vars
       OTP_ACTIVE_HMAC_KEY_ID: otp_k1
       OTP_HMAC_KEYS_JSON: ${OTP_HMAC_KEYS_JSON:-{"otp_k1":"local-dev-only-placeholder-pepper"}}
     ports:
