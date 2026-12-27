@@ -83,9 +83,9 @@ export function LessonsPage() {
 
   return (
     <section className="space-y-8">
-      <div className="rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Generate a personalized lesson</h1>
-        <p className="mt-2 text-sm text-slate-600">
+      <div className="paper-card rounded-2xl p-8">
+        <h1 className="text-3xl font-medium text-ink">Generate a personalized lesson</h1>
+        <p className="mt-2 text-sm text-ink-muted">
           Mode A generates baseline educational material and adapts it to your saved learner
           preferences using a bounded multi-agent workflow.
         </p>
@@ -93,7 +93,7 @@ export function LessonsPage() {
         {errorMessage ? (
           <div
             role="alert"
-            className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+            className="mt-5 rounded-lg border border-crimson-border bg-crimson-soft px-4 py-3 text-sm text-crimson"
           >
             {errorMessage}
           </div>
@@ -101,7 +101,7 @@ export function LessonsPage() {
 
         <form onSubmit={handleCreateLesson} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="lesson-topic" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="lesson-topic" className="block text-sm font-medium text-ink">
               Topic
             </label>
             <input
@@ -113,12 +113,12 @@ export function LessonsPage() {
               placeholder="e.g., Binary Search Trees"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              className="mt-1.5 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
             />
           </div>
 
           <div>
-            <label htmlFor="lesson-title" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="lesson-title" className="block text-sm font-medium text-ink">
               Optional title
             </label>
             <input
@@ -127,12 +127,12 @@ export function LessonsPage() {
               maxLength={300}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              className="mt-1.5 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3.5 py-2.5 text-sm text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
             />
           </div>
 
           <div>
-            <label htmlFor="lesson-objectives" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="lesson-objectives" className="block text-sm font-medium text-ink">
               Learning objectives (optional, one per line, max 10)
             </label>
             <textarea
@@ -140,46 +140,51 @@ export function LessonsPage() {
               rows={3}
               value={objectivesText}
               onChange={(e) => setObjectivesText(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              className="mt-1.5 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3.5 py-2.5 text-sm text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="rounded-lg bg-pine px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-pine-hover disabled:opacity-50"
           >
             {submitting ? "Queueing…" : "Generate lesson"}
           </button>
         </form>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Your lessons</h2>
+      <div className="paper-card rounded-2xl p-8">
+        <h2 className="text-xl font-medium text-ink">Your lessons</h2>
         {loading ? (
-          <p className="mt-4 text-sm text-slate-600">Loading lessons…</p>
+          <p className="mt-4 text-sm text-ink-muted">Loading lessons…</p>
         ) : lessons.length === 0 ? (
-          <p className="mt-4 text-sm text-slate-600">
+          <p className="mt-4 text-sm text-ink-muted">
             No lessons yet. Enter a topic above to generate your first lesson.
           </p>
         ) : (
-          <ul className="mt-4 divide-y divide-slate-200">
+          <ul className="mt-4 divide-y divide-paper-border">
             {lessons.map((lesson) => (
-              <li key={lesson.id} className="flex items-center justify-between gap-4 py-3">
-                <div>
+              <li key={lesson.id} className="flex items-center justify-between gap-4 py-4">
+                <div className="space-y-1">
                   <Link
                     to={`/lessons/${lesson.id}`}
-                    className="font-medium text-slate-900 hover:underline"
+                    className="font-medium text-ink hover:text-pine hover:underline"
                   >
                     {lesson.title}
                   </Link>
-                  <p className="text-xs text-slate-600">
-                    Status: {lesson.workflow_status} · Version v{lesson.current_version_number}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                    <span className="rounded-full border border-pine-border bg-pine-soft px-2.5 py-0.5 font-medium text-pine">
+                      Status: {lesson.workflow_status}
+                    </span>
+                    <span className="rounded-full border border-terracotta-border bg-terracotta-soft px-2.5 py-0.5 font-medium text-terracotta">
+                      Version v{lesson.current_version_number}
+                    </span>
+                  </div>
                 </div>
                 <Link
                   to={`/lessons/${lesson.id}`}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                  className="rounded-lg border border-paper-border-strong bg-paper-surface px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-paper-linen"
                 >
                   Open
                 </Link>

@@ -173,7 +173,7 @@ export function LessonDetailPage() {
 
   if (loading) {
     return (
-      <section aria-busy="true" className="rounded-xl border border-slate-200 bg-white p-8 text-sm">
+      <section aria-busy="true" className="paper-card rounded-2xl p-8 text-sm text-ink-muted">
         Loading lesson…
       </section>
     );
@@ -184,16 +184,16 @@ export function LessonDetailPage() {
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-paper-border pb-5">
         <div>
-          <Link to="/lessons" className="text-xs font-medium text-slate-600 underline">
+          <Link to="/lessons" className="text-xs font-medium text-pine hover:underline">
             ← Back to lessons
           </Link>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">
+          <h1 className="mt-1.5 text-3xl font-medium text-ink sm:text-4xl">
             {lesson?.title ?? "Lesson"}
           </h1>
           {lesson?.source_document_deleted ? (
-            <span className="mt-2 inline-block rounded-full bg-amber-100 px-3 py-0.5 text-xs font-medium text-amber-900">
+            <span className="mt-2 inline-block rounded-full border border-terracotta-border bg-terracotta-soft px-3 py-0.5 text-xs font-medium text-terracotta">
               Source document deleted
             </span>
           ) : null}
@@ -204,7 +204,7 @@ export function LessonDetailPage() {
               type="button"
               disabled={busy || completed}
               onClick={() => void handleMarkComplete()}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              className="rounded-lg bg-pine px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-pine-hover disabled:opacity-50"
             >
               {completed ? "Completed" : "Mark Complete"}
             </button>
@@ -214,7 +214,7 @@ export function LessonDetailPage() {
               type="button"
               disabled={busy}
               onClick={() => void handleRePersonalize()}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-lg border border-paper-border-strong bg-paper-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-paper-linen disabled:opacity-50"
             >
               Re-personalize from baseline
             </button>
@@ -225,7 +225,7 @@ export function LessonDetailPage() {
       {errorMessage ? (
         <div
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="rounded-lg border border-crimson-border bg-crimson-soft px-4 py-3 text-sm text-crimson"
         >
           {errorMessage}
         </div>
@@ -235,13 +235,13 @@ export function LessonDetailPage() {
         <div
           role="status"
           aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50 p-5"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-pine-border bg-pine-soft p-5"
         >
           <div>
-            <p className="text-sm font-semibold text-blue-900">
+            <p className="text-sm font-semibold text-pine">
               Generation {job.status} — step: {job.workflow_step}
             </p>
-            <p className="text-xs text-blue-800">
+            <p className="text-xs text-ink-muted">
               Attempt {job.attempt_count} of {job.max_attempts}
             </p>
           </div>
@@ -249,7 +249,7 @@ export function LessonDetailPage() {
             type="button"
             disabled={busy}
             onClick={() => void handleCancelJob()}
-            className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-medium text-blue-900 hover:bg-blue-100 disabled:opacity-50"
+            className="rounded-lg border border-pine-border bg-paper-surface px-3 py-1.5 text-xs font-medium text-pine transition-colors hover:bg-paper-linen disabled:opacity-50"
           >
             Cancel job
           </button>
@@ -259,7 +259,7 @@ export function LessonDetailPage() {
       {job && job.status === "failed" && job.error ? (
         <div
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-900"
+          className="rounded-xl border border-crimson-border bg-crimson-soft p-5 text-sm text-crimson"
         >
           <p className="font-semibold">{job.error.code}</p>
           <p className="mt-1">{job.error.message}</p>
@@ -267,34 +267,34 @@ export function LessonDetailPage() {
       ) : null}
 
       {activeValidation ? (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm">
+        <div className="rounded-xl border border-pine-border border-l-4 border-l-pine bg-pine-soft p-5 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-slate-900">
+            <span className="font-semibold text-ink">
               Validation status: {activeValidation.overall_status}
             </span>
-            <span className="text-xs text-slate-600">
+            <span className="text-xs text-ink-muted">
               Attempt {activeValidation.attempt_number}
               {activeValidation.objective_coverage_score !== null
                 ? ` · Objective coverage: ${Math.round(activeValidation.objective_coverage_score * 100)}%`
                 : ""}
             </span>
           </div>
-          <p className="mt-2 text-xs text-slate-600">{activeValidation.disclaimer}</p>
+          <p className="mt-2 text-xs text-ink-muted">{activeValidation.disclaimer}</p>
         </div>
       ) : null}
 
       {versions.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-slate-600">Version history:</span>
+          <span className="text-xs font-medium text-ink-muted">Version history:</span>
           {versions.map((ver) => (
             <button
               key={ver.id}
               type="button"
               onClick={() => void handleSelectVersion(ver.id)}
-              className={`rounded-full px-3 py-1 text-xs font-medium ${
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                 selectedVersion?.id === ver.id
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "bg-pine text-white"
+                  : "border border-paper-border-strong bg-paper-surface text-ink hover:bg-paper-linen"
               }`}
             >
               v{ver.version_number}
@@ -303,47 +303,53 @@ export function LessonDetailPage() {
         </div>
       ) : null}
 
-      <div className="rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        {selectedVersion ? (
-          <>
-            <SafeMarkdown content={selectedVersion.content_markdown} />
-            {selectedVersion.structured_sections.length > 0 ? (
-              <div className="mt-6 border-t border-slate-200 pt-4 text-xs text-slate-600">
-                <p className="font-semibold text-slate-700">Source section citations</p>
-                <ul className="mt-2 space-y-1">
-                  {selectedVersion.structured_sections.map((sec, idx) => {
-                    const heading = typeof sec.heading === "string" ? sec.heading : `Section ${idx + 1}`;
-                    const refs = Array.isArray(sec.source_section_indices)
-                      ? sec.source_section_indices.filter((x): x is number => typeof x === "number")
-                      : [];
-                    if (refs.length === 0) return null;
-                    return (
-                      <li key={`${heading}-${idx}`}>
-                        {heading}: section(s) {refs.join(", ")}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ) : null}
-          </>
-        ) : (
-          <p className="text-sm text-slate-600">
-            No validated personalized version is available yet.
-          </p>
-        )}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="paper-card rounded-2xl p-8 lg:col-span-8">
+          {selectedVersion ? (
+            <>
+              <SafeMarkdown content={selectedVersion.content_markdown} />
+              {selectedVersion.structured_sections.length > 0 ? (
+                <div className="mt-8 border-t border-paper-border pt-4 text-xs text-ink-muted">
+                  <p className="font-semibold text-ink">Source section citations</p>
+                  <ul className="mt-2 space-y-1">
+                    {selectedVersion.structured_sections.map((sec, idx) => {
+                      const heading =
+                        typeof sec.heading === "string" ? sec.heading : `Section ${idx + 1}`;
+                      const refs = Array.isArray(sec.source_section_indices)
+                        ? sec.source_section_indices.filter((x): x is number => typeof x === "number")
+                        : [];
+                      if (refs.length === 0) return null;
+                      return (
+                        <li key={`${heading}-${idx}`}>
+                          {heading}: section(s) {refs.join(", ")}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <p className="text-sm text-ink-muted">
+              No validated personalized version is available yet.
+            </p>
+          )}
+        </div>
+
+        {selectedVersion && lessonId ? (
+          <div className="lg:col-span-4">
+            <FeedbackPanel lessonId={lessonId} versionId={selectedVersion.id} />
+          </div>
+        ) : null}
       </div>
 
       {selectedVersion && lessonId ? (
-        <>
-          <DiffViewer
-            lessonId={lessonId}
-            hasBaseline={Boolean(lesson?.baseline_content)}
-            versions={versions}
-            activeVersionId={selectedVersion.id}
-          />
-          <FeedbackPanel lessonId={lessonId} versionId={selectedVersion.id} />
-        </>
+        <DiffViewer
+          lessonId={lessonId}
+          hasBaseline={Boolean(lesson?.baseline_content)}
+          versions={versions}
+          activeVersionId={selectedVersion.id}
+        />
       ) : null}
     </section>
   );

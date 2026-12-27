@@ -105,23 +105,23 @@ export function ProfilePage() {
 
   if (loading) {
     return (
-      <section aria-busy="true" className="rounded-xl border border-slate-200 bg-white p-8 text-sm">
+      <section aria-busy="true" className="paper-card rounded-2xl p-8 text-sm text-ink-muted">
         Loading preferences…
       </section>
     );
   }
 
   return (
-    <section className="mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-      <h1 className="text-2xl font-bold text-slate-900">Learning preferences</h1>
-      <p className="mt-2 text-sm text-slate-600">
+    <section className="paper-card mx-auto max-w-2xl rounded-2xl p-8">
+      <h1 className="text-3xl font-medium text-ink">Learning preferences</h1>
+      <p className="mt-2 text-sm text-ink-muted">
         Customize how generated and uploaded study materials are adapted to you.
       </p>
 
       {errorMessage ? (
         <div
           role="alert"
-          className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="mt-5 rounded-lg border border-crimson-border bg-crimson-soft px-4 py-3 text-sm text-crimson"
         >
           {errorMessage}
         </div>
@@ -130,7 +130,7 @@ export function ProfilePage() {
       {successMessage ? (
         <div
           role="status"
-          className="mt-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+          className="mt-5 rounded-lg border border-pine-border bg-pine-soft px-4 py-3 text-sm text-pine"
         >
           {successMessage}
         </div>
@@ -138,7 +138,7 @@ export function ProfilePage() {
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-5">
         <div>
-          <label htmlFor="pref-display-name" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="pref-display-name" className="block text-sm font-medium text-ink">
             Display name
           </label>
           <input
@@ -147,20 +147,20 @@ export function ProfilePage() {
             maxLength={120}
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            className="mt-1.5 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3.5 py-2.5 text-sm text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
           />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="pref-level" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="pref-level" className="block text-sm font-medium text-ink">
               Learning level
             </label>
             <select
               id="pref-level"
               value={learningLevel}
               onChange={(e) => setLearningLevel(e.target.value as LearningLevel)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              className="mt-1.5 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3.5 py-2.5 text-sm text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
             >
               <option value="beginner">Beginner</option>
               <option value="intermediate">Intermediate</option>
@@ -169,14 +169,14 @@ export function ProfilePage() {
           </div>
 
           <div>
-            <label htmlFor="pref-style" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="pref-style" className="block text-sm font-medium text-ink">
               Explanation style
             </label>
             <select
               id="pref-style"
               value={explanationStyle}
               onChange={(e) => setExplanationStyle(e.target.value as ExplanationStyle)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              className="mt-1.5 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3.5 py-2.5 text-sm text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
             >
               <option value="concise">Concise</option>
               <option value="step_by_step">Step by step</option>
@@ -189,14 +189,14 @@ export function ProfilePage() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="pref-language" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="pref-language" className="block text-sm font-medium text-ink">
               Preferred language
             </label>
             <select
               id="pref-language"
               value={preferredLanguage}
               onChange={(e) => setPreferredLanguage(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              className="mt-1.5 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3.5 py-2.5 text-sm text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
             >
               {LANGUAGES.map((lang) => (
                 <option key={lang.code} value={lang.code}>
@@ -207,14 +207,14 @@ export function ProfilePage() {
           </div>
 
           <div>
-            <label htmlFor="pref-length" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="pref-length" className="block text-sm font-medium text-ink">
               Content length
             </label>
             <select
               id="pref-length"
               value={contentLength}
               onChange={(e) => setContentLength(e.target.value as ContentLength)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              className="mt-1.5 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3.5 py-2.5 text-sm text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
             >
               <option value="short">Short</option>
               <option value="medium">Medium</option>
@@ -224,7 +224,7 @@ export function ProfilePage() {
         </div>
 
         <div>
-          <label htmlFor="pref-objectives" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="pref-objectives" className="block text-sm font-medium text-ink">
             Learning objectives (one per line, max 10)
           </label>
           <textarea
@@ -232,14 +232,14 @@ export function ProfilePage() {
             rows={4}
             value={objectivesText}
             onChange={(e) => setObjectivesText(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            className="mt-1.5 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3.5 py-2.5 text-sm text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
           />
         </div>
 
         <button
           type="submit"
           disabled={saving}
-          className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+          className="rounded-lg bg-pine px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-pine-hover disabled:opacity-50"
         >
           {saving ? "Saving…" : "Save preferences"}
         </button>

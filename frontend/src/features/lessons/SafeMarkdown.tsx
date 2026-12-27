@@ -30,12 +30,16 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
     }
     const token = match[0];
     if (token.startsWith("**") && token.endsWith("**")) {
-      tokens.push(<strong key={`${keyPrefix}-b-${idx}`}>{token.slice(2, -2)}</strong>);
+      tokens.push(
+        <strong key={`${keyPrefix}-b-${idx}`} className="font-semibold text-ink">
+          {token.slice(2, -2)}
+        </strong>
+      );
     } else if (token.startsWith("`") && token.endsWith("`")) {
       tokens.push(
         <code
           key={`${keyPrefix}-c-${idx}`}
-          className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs text-slate-800"
+          className="rounded border border-paper-border bg-paper-linen px-1.5 py-0.5 font-mono text-xs text-ink"
         >
           {token.slice(1, -1)}
         </code>
@@ -51,7 +55,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
               href={href.trim()}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-blue-700 underline"
+              className="font-medium text-pine underline underline-offset-2 hover:text-pine-hover"
             >
               {label}
             </a>
@@ -81,9 +85,11 @@ export function SafeMarkdown({ content }: { content: string }) {
   const flushList = (key: string) => {
     if (listItems.length === 0) return;
     blocks.push(
-      <ul key={key} className="my-3 list-disc space-y-1 pl-6 text-slate-700">
+      <ul key={key} className="my-3 list-disc space-y-1.5 pl-6 text-ink/90">
         {listItems.map((item, idx) => (
-          <li key={`${key}-li-${idx}`}>{renderInline(item, `${key}-li-${idx}`)}</li>
+          <li key={`${key}-li-${idx}`} className="leading-relaxed">
+            {renderInline(item, `${key}-li-${idx}`)}
+          </li>
         ))}
       </ul>
     );
@@ -103,25 +109,25 @@ export function SafeMarkdown({ content }: { content: string }) {
     flushList(`list-${idx}`);
     if (line.startsWith("### ")) {
       blocks.push(
-        <h3 key={`h3-${idx}`} className="mt-5 text-base font-semibold text-slate-900">
+        <h3 key={`h3-${idx}`} className="mt-6 text-base font-semibold text-ink">
           {renderInline(line.slice(4), `h3-${idx}`)}
         </h3>
       );
     } else if (line.startsWith("## ")) {
       blocks.push(
-        <h2 key={`h2-${idx}`} className="mt-6 text-xl font-semibold text-slate-900">
+        <h2 key={`h2-${idx}`} className="mt-7 text-2xl font-medium text-ink">
           {renderInline(line.slice(3), `h2-${idx}`)}
         </h2>
       );
     } else if (line.startsWith("# ")) {
       blocks.push(
-        <h1 key={`h1-${idx}`} className="text-2xl font-bold text-slate-900">
+        <h1 key={`h1-${idx}`} className="text-3xl font-medium text-ink">
           {renderInline(line.slice(2), `h1-${idx}`)}
         </h1>
       );
     } else {
       blocks.push(
-        <p key={`p-${idx}`} className="mt-2 leading-relaxed text-slate-700">
+        <p key={`p-${idx}`} className="mt-3 leading-7 text-ink/90">
           {renderInline(line, `p-${idx}`)}
         </p>
       );

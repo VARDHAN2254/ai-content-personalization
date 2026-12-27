@@ -139,10 +139,10 @@ export function FeedbackPanel({
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
+    <section className="paper-card space-y-5 rounded-2xl p-6">
       <div>
-        <h2 className="text-lg font-semibold text-slate-900">Lesson feedback</h2>
-        <p className="text-xs text-slate-600">
+        <h2 className="text-xl font-medium text-ink">Lesson feedback</h2>
+        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
           Your preferences are never modified automatically. Any recommendation requires your
           explicit confirmation.
         </p>
@@ -151,7 +151,7 @@ export function FeedbackPanel({
       {errorMessage ? (
         <div
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
+          className="rounded-lg border border-crimson-border bg-crimson-soft px-4 py-3 text-xs text-crimson"
         >
           {errorMessage}
         </div>
@@ -160,21 +160,21 @@ export function FeedbackPanel({
       {statusMessage ? (
         <div
           role="status"
-          className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-800"
+          className="rounded-lg border border-pine-border bg-pine-soft px-4 py-3 text-xs text-pine"
         >
           {statusMessage}
         </div>
       ) : null}
 
       {analysisJob && ACTIVE_JOB_STATES.has(analysisJob.status) ? (
-        <p role="status" className="text-xs text-amber-800">
+        <p role="status" className="text-xs font-medium text-terracotta">
           Feedback analysis {analysisJob.status}…
         </p>
       ) : null}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <label className="text-xs font-medium text-slate-700">
+        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+          <label className="text-xs font-medium text-ink">
             Difficulty (1–5)
             <input
               type="number"
@@ -182,10 +182,10 @@ export function FeedbackPanel({
               max={5}
               value={difficulty}
               onChange={(e) => setDifficulty(Number(e.target.value))}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
+              className="mt-1 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3 py-1.5 text-sm text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
             />
           </label>
-          <label className="text-xs font-medium text-slate-700">
+          <label className="text-xs font-medium text-ink">
             Clarity (1–5)
             <input
               type="number"
@@ -193,10 +193,10 @@ export function FeedbackPanel({
               max={5}
               value={clarity}
               onChange={(e) => setClarity(Number(e.target.value))}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
+              className="mt-1 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3 py-1.5 text-sm text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
             />
           </label>
-          <label className="text-xs font-medium text-slate-700">
+          <label className="text-xs font-medium text-ink">
             Usefulness (1–5)
             <input
               type="number"
@@ -204,58 +204,60 @@ export function FeedbackPanel({
               max={5}
               value={usefulness}
               onChange={(e) => setUsefulness(Number(e.target.value))}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
+              className="mt-1 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3 py-1.5 text-sm text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
             />
           </label>
         </div>
 
-        <label className="block text-xs font-medium text-slate-700">
+        <label className="block text-xs font-medium text-ink">
           Written feedback (optional)
           <textarea
             rows={3}
             maxLength={2000}
             value={written}
             onChange={(e) => setWritten(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            placeholder="Share what felt too dense, too brief, or helpful…"
+            className="mt-1 w-full rounded-lg border border-paper-border-strong bg-paper-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted/70 focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
           />
         </label>
 
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+          className="w-full rounded-lg bg-pine px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-pine-hover disabled:opacity-50"
         >
           {submitting ? "Submitting…" : "Submit feedback"}
         </button>
       </form>
 
       {entries.length > 0 ? (
-        <ul className="divide-y divide-slate-200 border-t border-slate-200 pt-2">
+        <ul className="divide-y divide-paper-border border-t border-paper-border pt-2">
           {entries.map((item) => {
             const recSummary =
               item.recommended_changes && typeof item.recommended_changes.summary === "string"
                 ? item.recommended_changes.summary
                 : null;
             return (
-              <li key={item.id} className="py-3 text-xs space-y-2">
-                <p className="text-slate-700">
+              <li key={item.id} className="space-y-2 py-3 text-xs">
+                <p className="font-medium text-ink">
                   Difficulty {item.difficulty_rating}/5 · Clarity {item.clarity_rating}/5 ·
-                  Usefulness {item.usefulness_rating}/5 · Status: {item.recommendation_status}
+                  Usefulness {item.usefulness_rating}/5
                 </p>
+                <p className="text-ink-muted">Status: {item.recommendation_status}</p>
                 {item.written_feedback ? (
-                  <p className="text-slate-600">{item.written_feedback}</p>
+                  <p className="text-ink-muted">{item.written_feedback}</p>
                 ) : null}
                 {item.recommendation_status === "pending_review" ? (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-                    <p className="font-medium text-amber-900">
+                  <div className="rounded-lg border border-terracotta-border bg-terracotta-soft p-3">
+                    <p className="font-medium text-terracotta">
                       {recSummary ?? "A preference update recommendation is ready for review."}
                     </p>
-                    <div className="mt-2 flex gap-2">
+                    <div className="mt-2.5 flex gap-2">
                       <button
                         type="button"
                         disabled={busyId === item.id}
                         onClick={() => void handleRespond(item.id, "accept")}
-                        className="rounded bg-slate-900 px-3 py-1 font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                        className="rounded-md bg-pine px-3 py-1 font-medium text-white transition-colors hover:bg-pine-hover disabled:opacity-50"
                       >
                         Accept
                       </button>
@@ -263,7 +265,7 @@ export function FeedbackPanel({
                         type="button"
                         disabled={busyId === item.id}
                         onClick={() => void handleRespond(item.id, "dismiss")}
-                        className="rounded border border-slate-300 bg-white px-3 py-1 font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                        className="rounded-md border border-paper-border-strong bg-paper-surface px-3 py-1 font-medium text-ink transition-colors hover:bg-paper-linen disabled:opacity-50"
                       >
                         Dismiss
                       </button>

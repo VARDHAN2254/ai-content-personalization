@@ -34,6 +34,16 @@ function makeIdempotencyKey(): string {
   return `doc-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function statusPillClass(status: string): string {
+  if (status === "ready") {
+    return "border-pine-border bg-pine-soft text-pine";
+  }
+  if (status === "failed") {
+    return "border-crimson-border bg-crimson-soft text-crimson";
+  }
+  return "border-terracotta-border bg-terracotta-soft text-terracotta";
+}
+
 export function DocumentsPage() {
   const navigate = useNavigate();
   const { ensureCsrf } = useAuth();
@@ -173,9 +183,9 @@ export function DocumentsPage() {
 
   return (
     <section className="space-y-8">
-      <div className="rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Upload study material</h1>
-        <p className="mt-2 text-sm text-slate-600">
+      <div className="paper-card rounded-2xl p-8">
+        <h1 className="text-3xl font-medium text-ink">Upload study material</h1>
+        <p className="mt-2 text-sm text-ink-muted">
           Mode B accepts PDF and DOCX up to 10 MB (max 50 pages) and UTF-8 TXT up to 2 MB. Files
           are stored privately and parsed in an isolated worker.
         </p>
@@ -183,7 +193,7 @@ export function DocumentsPage() {
         {errorMessage ? (
           <div
             role="alert"
-            className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+            className="mt-5 rounded-lg border border-crimson-border bg-crimson-soft px-4 py-3 text-sm text-crimson"
           >
             {errorMessage}
           </div>
@@ -192,7 +202,7 @@ export function DocumentsPage() {
         {statusMessage ? (
           <div
             role="status"
-            className="mt-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800"
+            className="mt-5 rounded-lg border border-pine-border bg-pine-soft px-4 py-3 text-sm text-pine"
           >
             {statusMessage}
           </div>
@@ -205,14 +215,16 @@ export function DocumentsPage() {
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          className={`mt-6 rounded-xl border-2 border-dashed p-8 text-center transition ${
-            dragging ? "border-slate-900 bg-slate-50" : "border-slate-300 bg-white"
+          className={`mt-6 rounded-xl border-2 border-dashed p-10 text-center transition-colors ${
+            dragging
+              ? "border-pine bg-pine-soft/50"
+              : "border-paper-border-strong bg-paper-linen/40"
           }`}
         >
-          <p className="text-sm text-slate-700">
+          <p className="text-sm text-ink-muted">
             Drag and drop a PDF, DOCX, or TXT file here, or choose a file from your device.
           </p>
-          <label className="mt-4 inline-block cursor-pointer rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+          <label className="mt-4 inline-block cursor-pointer rounded-lg bg-pine px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-pine-hover">
             <span>{uploading ? "Uploading…" : "Choose file"}</span>
             <input
               type="file"
@@ -228,38 +240,46 @@ export function DocumentsPage() {
           <div
             role="status"
             aria-live="polite"
-            className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            className="mt-5 rounded-lg border border-terracotta-border bg-terracotta-soft px-4 py-3 text-sm text-terracotta"
           >
             Extraction {activeJob.status} (step: {activeJob.workflow_step})…
           </div>
         ) : null}
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Your documents</h2>
+      <div className="paper-card rounded-2xl p-8">
+        <h2 className="text-xl font-medium text-ink">Your documents</h2>
         {loading ? (
-          <p className="mt-4 text-sm text-slate-600">Loading documents…</p>
+          <p className="mt-4 text-sm text-ink-muted">Loading documents…</p>
         ) : documents.length === 0 ? (
-          <p className="mt-4 text-sm text-slate-600">No uploaded documents yet.</p>
+          <p className="mt-4 text-sm text-ink-muted">No uploaded documents yet.</p>
         ) : (
-          <ul className="mt-4 divide-y divide-slate-200">
+          <ul className="mt-4 divide-y divide-paper-border">
             {documents.map((doc) => (
               <li
                 key={doc.id}
                 className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div>
-                  <p className="font-medium text-slate-900">{doc.original_filename}</p>
-                  <p className="text-xs text-slate-600">
-                    {doc.file_format.toUpperCase()} · {doc.status} · {doc.section_count} section(s)
-                  </p>
+                <div className="space-y-1">
+                  <p className="font-medium text-ink">{doc.original_filename}</p>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                    <span className="rounded bg-paper-linen px-2 py-0.5 font-medium text-ink">
+                      {doc.file_format.toUpperCase()}
+                    </span>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 font-medium capitalize ${statusPillClass(doc.status)}`}
+                    >
+                      {doc.status}
+                    </span>
+                    <span>{doc.section_count} section(s)</span>
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {doc.status === "ready" ? (
                     <button
                       type="button"
                       onClick={() => void handleCreateLesson(doc)}
-                      className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                      className="rounded-lg bg-pine px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-pine-hover"
                     >
                       Personalize lesson
                     </button>
@@ -267,7 +287,7 @@ export function DocumentsPage() {
                   <button
                     type="button"
                     onClick={() => void handleDelete(doc)}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                    className="rounded-lg border border-paper-border-strong bg-paper-surface px-3.5 py-1.5 text-xs font-medium text-crimson transition-colors hover:bg-crimson-soft"
                   >
                     Delete
                   </button>
