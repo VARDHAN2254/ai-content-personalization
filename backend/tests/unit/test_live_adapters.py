@@ -418,7 +418,12 @@ def test_resend_email_sender_retries_5xx_and_fails_fast_on_4xx() -> None:
         ResendEmailSender(api_key="", from_address="no-reply@example.com")
 
 
-def test_offline_defaults_and_opt_in_factory_wiring() -> None:
+def test_offline_defaults_and_opt_in_factory_wiring(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    monkeypatch.delenv("OBJECT_STORAGE_PROVIDER", raising=False)
+    monkeypatch.delenv("EMAIL_PROVIDER", raising=False)
     defaults = Settings()
     assert defaults.llm_provider == "mock"
     assert defaults.object_storage_provider == "local"
