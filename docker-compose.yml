@@ -1,0 +1,80 @@
+# Local full-stack development orchestration ONLY (never use dev credentials in production).
+# Start core stack: docker compose up --build
+# Include optional worker profile once live worker loop is configured: docker compose --profile worker up
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-local_dev_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_password_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-personalization_dev}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-local_dev_user} -d ${POSTGRES_DB:-personalization_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.24
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      APP_ENV: development
+      APP_DEBUG: "false"
+      COOKIE_SECURE: "false"
+      SESSION_COOKIE_NAME: dev_session
+      CSRF_COOKIE_NAME: csrf_token
+      OIDC_FLOW_COOKIE_NAME: oidc_flow
+      FRONTEND_ORIGIN: http://localhost:5173
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-local_dev_user}:${POSTGRES_PASSWORD:-local_dev_password_change_me}@postgres:5432/${POSTGRES_DB:-personalization_dev}
+      DATABASE_MIGRATION_URL: postgresql+psycopg://${POSTGRES_USER:-local_dev_user}:${POSTGRES_PASSWORD:-local_dev_password_change_me}@postgres:5432/${POSTGRES_DB:-personalization_dev}
+      EMAIL_PROVIDER: mailpit
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      AI_PROVIDER: mock
+      OBJECT_STORAGE_BACKEND: local
+      LOCAL_STORAGE_ROOT: /tmp/acp_private_object_storage
+      OTP_ACTIVE_HMAC_KEY_ID: otp_k1
+      OTP_HMAC_KEYS_JSON: ${OTP_HMAC_KEYS_JSON:-{"otp_k1":"local-dev-only-placeholder-pepper"}}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - local_storage:/tmp/acp_private_object_storage
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:8000/api/v1
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:5173:8080"
+
+volumes:
+  postgres_data:
+  local_storage:
