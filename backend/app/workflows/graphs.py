@@ -60,6 +60,12 @@ class FeedbackState(TypedDict, total=False):
     terminal_status: Literal["completed", "failed"]
 
 
+class FeedbackNodeFn(Protocol):
+    """Protocol matching LangGraph's _Node(state) signature for feedback_graph."""
+
+    def __call__(self, state: FeedbackState) -> FeedbackState: ...
+
+
 def route_after_validation(
     state: PersonalizationState,
 ) -> Literal["deliver", "revise", "fail"]:
@@ -161,14 +167,15 @@ def build_personalization_graph(
     return graph.compile()
 
 
-def build_feedback_graph() -> CompiledStateGraph[
-    FeedbackState, None, FeedbackState, FeedbackState
-]:
-    """Compile independent Workflow B skeleton (feedback_graph)."""
+def build_feedback_graph(
+    *,
+    feedback_node: FeedbackNodeFn | None = None,
+) -> CompiledStateGraph[FeedbackState, None, FeedbackState, FeedbackState]:
+    """Compile independent Workflow B (feedback_graph)."""
     graph: StateGraph[FeedbackState, None, FeedbackState, FeedbackState] = StateGraph(
         FeedbackState
     )
-    graph.add_node("feedback_agent", _feedback_analyze_node)
+    graph.add_node("feedback_agent", feedback_node or _feedback_analyze_node)
     graph.add_edge(START, "feedback_agent")
     graph.add_edge("feedback_agent", END)
     return graph.compile()

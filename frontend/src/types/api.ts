@@ -231,3 +231,52 @@ export interface CreateTopicLessonPayload {
   title?: string;
   learning_objectives?: string[];
 }
+
+export interface DiffSegment {
+  op: "equal" | "insert" | "delete";
+  text: string;
+}
+
+export interface DiffBlock {
+  change_type: "equal" | "added" | "removed" | "modified";
+  base_text: string | null;
+  target_text: string | null;
+  segments: DiffSegment[];
+}
+
+export interface DiffResponse {
+  lesson_id: string;
+  base: Record<string, unknown>;
+  target: Record<string, unknown>;
+  summary: {
+    added_blocks: number;
+    removed_blocks: number;
+    modified_blocks: number;
+  };
+  blocks: DiffBlock[];
+  preference_snapshot: Record<string, unknown>;
+  validation_status: ValidationOverallStatus;
+}
+
+export interface SubmitFeedbackResponse {
+  feedback: FeedbackSummary;
+  analysis_job: AsyncJobResponse;
+}
+
+export interface RespondRecommendationResponse {
+  feedback_id: string;
+  recommendation_status: "accepted" | "dismissed";
+  updated_profile?: LearnerProfile | null;
+}
+
+export type ProgressStatus = "not_started" | "in_progress" | "completed";
+
+export interface ProgressRecord {
+  lesson_id: string;
+  status: ProgressStatus;
+  progress_percent: number;
+  last_viewed_version_id: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  updated_at: string;
+}

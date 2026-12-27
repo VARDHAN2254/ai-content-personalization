@@ -9,6 +9,8 @@ import type {
   VersionSummary,
 } from "../../types/api";
 import { useAuth } from "../auth/AuthContext";
+import { FeedbackPanel } from "../feedback/FeedbackPanel";
+import { DiffViewer } from "./DiffViewer";
 import { SafeMarkdown } from "./SafeMarkdown";
 
 const ACTIVE_JOB_STATES = new Set(["queued", "running", "retry_scheduled"]);
@@ -23,6 +25,7 @@ export function LessonDetailPage() {
   const [selectedVersion, setSelectedVersion] = useState<PersonalizedVersionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [completed, setCompleted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const loadLessonBundle = useCallback(async (refreshJob = true) => {
@@ -124,6 +127,29 @@ export function LessonDetailPage() {
     }
   }
 
+  async function handleMarkComplete() {
+    if (!lessonId || !selectedVersion) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const csrf = await ensureCsrf(false);
+      await apiRequest(`/lessons/${lessonId}/progress`, {
+        method: "PUT",
+        csrfToken: csrf,
+        body: {
+          status: "completed",
+          progress_percent: 100,
+          last_viewed_version_id: selectedVersion.id,
+        },
+      });
+      setCompleted(true);
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : "Could not update progress.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleRePersonalize() {
     if (!lessonId) return;
     setBusy(true);
@@ -172,16 +198,28 @@ export function LessonDetailPage() {
             </span>
           ) : null}
         </div>
-        {lesson?.baseline_content && !isJobActive ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleRePersonalize()}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50"
-          >
-            Re-personalize from baseline
-          </button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {selectedVersion ? (
+            <button
+              type="button"
+              disabled={busy || completed}
+              onClick={() => void handleMarkComplete()}
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              {completed ? "Completed" : "Mark Complete"}
+            </button>
+          ) : null}
+          {lesson?.baseline_content && !isJobActive ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleRePersonalize()}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Re-personalize from baseline
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {errorMessage ? (
@@ -295,6 +333,18 @@ export function LessonDetailPage() {
           </p>
         )}
       </div>
+
+      {selectedVersion && lessonId ? (
+        <>
+          <DiffViewer
+            lessonId={lessonId}
+            hasBaseline={Boolean(lesson?.baseline_content)}
+            versions={versions}
+            activeVersionId={selectedVersion.id}
+          />
+          <FeedbackPanel lessonId={lessonId} versionId={selectedVersion.id} />
+        </>
+      ) : null}
     </section>
   );
 }
