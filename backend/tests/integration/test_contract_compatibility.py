@@ -209,7 +209,7 @@ def test_db_migration_enums_match_openapi_enums() -> None:
     assert mod_spec is not None and mod_spec.loader is not None
     mod = importlib.util.module_from_spec(mod_spec)
     mod_spec.loader.exec_module(mod)
-    db_enums = dict(mod._ENUM_DEFS)  # type: ignore[attr-defined]
+    db_enums = dict(mod._ENUM_DEFS)
 
     mapping = {
         "user_role": "UserRole",
