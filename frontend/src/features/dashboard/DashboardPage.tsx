@@ -59,7 +59,7 @@ export function DashboardPage() {
 
         <div className="mt-6 grid gap-4 sm:grid-cols-3">
           <div className="rounded-lg border border-slate-200 p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
               Total lessons
             </p>
             <p className="mt-1 text-2xl font-bold text-slate-900">
@@ -67,7 +67,7 @@ export function DashboardPage() {
             </p>
           </div>
           <div className="rounded-lg border border-slate-200 p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
               Documents uploaded
             </p>
             <p className="mt-1 text-2xl font-bold text-slate-900">
@@ -75,7 +75,7 @@ export function DashboardPage() {
             </p>
           </div>
           <div className="rounded-lg border border-slate-200 p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
               Pending reviews
             </p>
             <p className="mt-1 text-2xl font-bold text-slate-900">

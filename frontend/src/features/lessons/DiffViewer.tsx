@@ -152,13 +152,13 @@ export function DiffViewer({
                 </span>
                 <div className="mt-2 grid gap-3 sm:grid-cols-2">
                   <div className="rounded bg-slate-50 p-3 text-xs text-slate-800">
-                    <p className="mb-1 font-semibold text-slate-500">Original</p>
+                    <p className="mb-1 font-semibold text-slate-600">Original</p>
                     <p className="whitespace-pre-wrap break-words">
                       {block.base_text ?? "(none)"}
                     </p>
                   </div>
                   <div className="rounded bg-slate-50 p-3 text-xs text-slate-800">
-                    <p className="mb-1 font-semibold text-slate-500">Personalized</p>
+                    <p className="mb-1 font-semibold text-slate-600">Personalized</p>
                     <p className="whitespace-pre-wrap break-words">
                       {block.target_text ?? "(removed)"}
                     </p>

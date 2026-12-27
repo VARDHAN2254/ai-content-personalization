@@ -250,7 +250,7 @@ export function DocumentsPage() {
               >
                 <div>
                   <p className="font-medium text-slate-900">{doc.original_filename}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600">
                     {doc.file_format.toUpperCase()} · {doc.status} · {doc.section_count} section(s)
                   </p>
                 </div>

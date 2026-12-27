@@ -173,7 +173,7 @@ export function LessonsPage() {
                   >
                     {lesson.title}
                   </Link>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600">
                     Status: {lesson.workflow_status} · Version v{lesson.current_version_number}
                   </p>
                 </div>
