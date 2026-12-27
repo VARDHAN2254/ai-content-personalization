@@ -23,6 +23,7 @@
 | `SEC-SANDBOX-01` | Document-parser OS isolation depth | **Accepted for Dev/CI** | Security / DevOps | Subprocess parser enforces `shell=False`, scrubbed env (no DB/API secrets), outbound socket monkeypatch, `15s` timeout, and Unix `RLIMIT_CPU`/`RLIMIT_AS`. For production hardening, run the parser worker inside a separate unprivileged container / network namespace (no outbound egress, read-only root FS). |
 | `ENV-WIN-01` | Local Windows Application Control blocks unsigned `.pyd` DLLs (`mypy`, `meteorjson`) | **Accepted (Local Only)** | QA / DevOps | Never bypassed. Authoritative `mypy --strict`, Alembic `postgres:16`, full `pytest`, coverage, and `pip-audit` gates execute on Ubuntu Linux GitHub Actions CI. |
 | `UX-ADMIN-01` | Admin UI views | **Deferred / API-Only** | Frontend / Owner | Least-privilege metadata-only `/admin/*` APIs are implemented and RBAC/audit tested (`403` learners, `409` self/last-admin protection). Dedicated Admin dashboard UI can be added if requested. |
+| `QA-COV-01` | Tracked backend module coverage (`74%` on CI #30 vs. `≥80%` target) | **Tracking** | QA / Backend | Real Ubuntu CI #30 measured `74%` across `app/auth`, `app/document_processing`, `app/agents`, and `app/workflows` (note: subprocess `parser_worker.py` executes in a child Python process and is excluded from parent-process line coverage; remaining branches are mainly live Google OIDC network paths in `app/auth/oidc.py` and SMTP in `MailpitEmailSender`). Track high-value branch tests before production go-live rather than padding coverage artificially. |
 
 ---
 

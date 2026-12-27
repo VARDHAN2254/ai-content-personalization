@@ -192,7 +192,7 @@ def test_agent_pydantic_outputs_validate_against_json_schemas() -> None:
                 rationale="Difficulty rating was 5/5.",
                 confidence=0.8,
                 requires_user_confirmation=True,
-            ).model_dump(mode="json"),
+            ).model_dump(mode="json", exclude_none=True),
         ),
     ]
 
