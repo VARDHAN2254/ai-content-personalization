@@ -97,7 +97,13 @@ jobs:
           alembic upgrade head
           alembic downgrade base
           alembic upgrade head
-      - run: python -m pytest
+      - run: >-
+          python -m pytest
+          --cov=app/auth
+          --cov=app/document_processing
+          --cov=app/agents
+          --cov=app/workflows
+          --cov-report=term-missing
       - run: pip-audit
 
   frontend:

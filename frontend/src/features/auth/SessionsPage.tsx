@@ -165,7 +165,7 @@ export function SessionsPage() {
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-slate-600">
                     {sess.user_agent_summary ?? "Unknown device"} · Last seen{" "}
                     {new Date(sess.last_seen_at).toLocaleString()}
                   </p>
