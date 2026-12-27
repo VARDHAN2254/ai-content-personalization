@@ -3,9 +3,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document Version | 1.7.0 |
-| Current Phase | Phase 6 — Feedback & Diff Viewer (Active) |
-| Next Gate | Phase 6 Exit Review (Human Approval Required Before Phase 7) |
+| Document Version | 1.8.0 |
+| Current Phase | Phase 7 — Security & Quality Assurance (Active) |
+| Next Gate | Phase 7 Exit Review (Human Approval Required Before Phase 8) |
 
 ---
 
