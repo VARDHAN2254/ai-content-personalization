@@ -6,7 +6,12 @@ from urllib.parse import urlparse
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
-from app.auth.email_sender import EmailSender, InMemoryEmailSender, MailpitEmailSender
+from app.auth.email_sender import (
+    EmailSender,
+    InMemoryEmailSender,
+    MailpitEmailSender,
+    ResendEmailSender,
+)
 from app.auth.oidc import AuthlibGoogleOidcClient, OidcClient
 from app.auth.security import constant_time_equals, extract_client_ip, hash_ip, sha256_hex
 from app.auth.service import AuthService
@@ -22,8 +27,13 @@ _DEV_IN_MEMORY_SENDER = InMemoryEmailSender()
 def get_email_sender(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> EmailSender:
-    if settings.email_provider == "memory":
+    if settings.email_provider in {"memory", "stub"}:
         return _DEV_IN_MEMORY_SENDER
+    if settings.email_provider == "resend":
+        return ResendEmailSender(
+            api_key=settings.resend_api_key,
+            from_address=settings.email_from_address,
+        )
     return MailpitEmailSender(
         host=settings.smtp_host,
         port=settings.smtp_port,

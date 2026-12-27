@@ -58,8 +58,9 @@ class Settings(BaseSettings):
     otp_ip_request_limit_15m: int = Field(default=10, ge=1, le=200)
     otp_ip_verify_limit_15m: int = Field(default=20, ge=1, le=400)
 
-    # Transactional email provider (DEC-05 pending; stub/mailpit locally)
-    email_provider: Literal["memory", "mailpit"] = "mailpit"
+    # Transactional email provider (DEC-05 staging: Resend; mailpit/memory offline defaults)
+    email_provider: Literal["memory", "mailpit", "stub", "smtp", "resend"] = "mailpit"
+    resend_api_key: str = ""
     email_from_address: str = "no-reply@example.com"
     smtp_host: str = "localhost"
     smtp_port: int = 1025
@@ -67,8 +68,13 @@ class Settings(BaseSettings):
     # Rate-limit backend (DEC-16 Option A: PostgreSQL counters)
     rate_limit_backend: Literal["postgres"] = "postgres"
 
-    # AI runtime defaults (mock client for offline dev/CI)
+    # AI runtime defaults (DEC-02 staging: Gemini opt-in; mock client default for dev/CI)
     ai_provider: Literal["mock", "live"] = "mock"
+    llm_provider: Literal["mock", "gemini"] = "mock"
+    gemini_api_key: str = ""
+    gemini_model_default: str = "gemini-3.8-flash"
+    gemini_model_light: str = "gemini-3.8-flash-lite"
+    gemini_timeout_seconds: int = Field(default=45, ge=5, le=120)
     ai_call_timeout_seconds: int = Field(default=45, ge=5, le=120)
     workflow_timeout_seconds: int = Field(default=120, ge=15, le=300)
     max_daily_lessons_per_user: int = Field(default=20, ge=1, le=500)
@@ -85,9 +91,15 @@ class Settings(BaseSettings):
     docx_max_uncompressed_bytes: int = Field(default=52_428_800, ge=1)
     docx_max_compression_ratio: float = Field(default=25.0, ge=1.0)
 
-    # Object storage adapter (DEC-04 pending; local temp dir for dev/CI)
+    # Object storage adapter (DEC-04 staging: Neon Object Storage S3; local temp dir default)
     object_storage_backend: Literal["local"] = "local"
+    object_storage_provider: Literal["local", "s3"] = "local"
     local_storage_root: str = ""
+    s3_bucket: str = ""
+    aws_endpoint_url_s3: str = ""
+    aws_region: str = "aws-us-east-1"
+    aws_access_key_id: str = ""
+    aws_secret_access_key: str = ""
 
     @property
     def cors_origins_list(self) -> list[str]:
@@ -135,13 +147,51 @@ class Settings(BaseSettings):
                     raise ValueError(
                         f"Cookie '{cookie_name}' must use '__Host-' prefix in {self.app_env}."
                     )
-            if self.email_provider == "memory":
-                raise ValueError("EMAIL_PROVIDER cannot be 'memory' in staging/production.")
+            if self.email_provider in {"memory", "stub"}:
+                raise ValueError(
+                    f"EMAIL_PROVIDER cannot be '{self.email_provider}' in staging/production."
+                )
             keys = self.otp_hmac_keys
             if self.otp_active_hmac_key_id not in keys:
                 raise ValueError(
                     "OTP_ACTIVE_HMAC_KEY_ID must exist in OTP_HMAC_KEYS_JSON in staging/production."
                 )
+
+        # Fail-fast validation ONLY when an opt-in live vendor adapter is explicitly selected.
+        if self.llm_provider == "gemini":
+            if not self.gemini_api_key.strip():
+                raise ValueError("GEMINI_API_KEY is required when LLM_PROVIDER=gemini.")
+            if not self.gemini_model_default.strip():
+                raise ValueError("GEMINI_MODEL_DEFAULT is required when LLM_PROVIDER=gemini.")
+
+        if self.object_storage_provider == "s3":
+            missing_s3 = [
+                name
+                for name, value in (
+                    ("S3_BUCKET", self.s3_bucket),
+                    ("AWS_ENDPOINT_URL_S3", self.aws_endpoint_url_s3),
+                    ("AWS_REGION", self.aws_region),
+                    ("AWS_ACCESS_KEY_ID", self.aws_access_key_id),
+                    ("AWS_SECRET_ACCESS_KEY", self.aws_secret_access_key),
+                )
+                if not value.strip()
+            ]
+            if missing_s3:
+                raise ValueError(
+                    "Missing required S3 configuration when OBJECT_STORAGE_PROVIDER=s3: "
+                    + ", ".join(missing_s3)
+                )
+            if self.app_env in {"staging", "production"} and not (
+                self.aws_endpoint_url_s3.strip().startswith("https://")
+            ):
+                raise ValueError("AWS_ENDPOINT_URL_S3 must use HTTPS in staging/production.")
+
+        if self.email_provider == "resend":
+            if not self.resend_api_key.strip():
+                raise ValueError("RESEND_API_KEY is required when EMAIL_PROVIDER=resend.")
+            if not self.email_from_address.strip():
+                raise ValueError("EMAIL_FROM_ADDRESS is required when EMAIL_PROVIDER=resend.")
+
         _ = self.cors_origins_list
         return self
 

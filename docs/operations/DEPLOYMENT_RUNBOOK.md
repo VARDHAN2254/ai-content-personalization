@@ -32,10 +32,23 @@
 | `GOOGLE_OIDC_REDIRECT_URI` | `http://localhost:8000/...` | Exact HTTPS callback URI | Must match Google console allowlist |
 | `OTP_ACTIVE_HMAC_KEY_ID` | `otp_k1` | Must exist in `OTP_HMAC_KEYS_JSON` | Supports zero-downtime key rotation |
 | `OTP_HMAC_KEYS_JSON` | `""` | JSON map of key ID -> CSPRNG pepper | Keep retiring key until OTP TTL expires |
-| `EMAIL_PROVIDER` | `mailpit` | **Cannot be `memory`** (enforced) | Implement approved `DEC-05` adapter before prod |
-| `AI_PROVIDER` | `mock` | `mock` until `DEC-02` approved | Gate live LLM behind DPA & cost cap |
-| `OBJECT_STORAGE_BACKEND` | `local` | S3-compatible adapter after `DEC-04` | Alias in `.env.example`: `STORAGE_PROVIDER` |
-| `LOCAL_STORAGE_ROOT` | tempdir | N/A in cloud prod | Alias in `.env.example`: `STORAGE_LOCAL_DIR` |
+| `EMAIL_PROVIDER` | `mailpit` | **Cannot be `memory`/`stub`** (enforced) | Staging pick (`DEC-05`): `resend` (Brevo SMTP fallback via `smtp`) |
+| `RESEND_API_KEY` | `""` | Required when `EMAIL_PROVIDER=resend` | Managed secret; never log API keys or OTPs |
+| `EMAIL_FROM_ADDRESS` | `no-reply@example.com` | Verified sender domain | Resend requires custom domain SPF/DKIM for arbitrary recipients |
+| `LLM_PROVIDER` | `mock` | `mock` (offline) or `gemini` (staging opt-in) | Staging pick (`DEC-02`): Google Gemini API (AI Studio free tier) |
+| `GEMINI_API_KEY` | `""` | Required when `LLM_PROVIDER=gemini` | Managed secret; sent via `x-goog-api-key` header only |
+| `GEMINI_MODEL_DEFAULT` | `gemini-3.8-flash` | Non-deprecated Gemini Flash model | Avoid deprecated `2.5` models |
+| `GEMINI_MODEL_LIGHT` | `gemini-3.8-flash-lite` | Optional lighter model | Used for Preference / Validation Checklist agents |
+| `GEMINI_TIMEOUT_SECONDS` | `45` | `5`–`120` | Per-call timeout before bounded backoff retry |
+| `AI_PROVIDER` | `mock` | `mock` (legacy/admin metadata field) | Preserved for existing `/admin/health` compatibility |
+| `OBJECT_STORAGE_PROVIDER` | `local` | `local` (offline) or `s3` (staging opt-in) | Staging pick (`DEC-04`): Neon Object Storage (Backblaze B2 fallback) |
+| `S3_BUCKET` | `""` | Required when `OBJECT_STORAGE_PROVIDER=s3` | Private bucket only (block public ACLs) |
+| `AWS_ENDPOINT_URL_S3` | `""` | Required when `OBJECT_STORAGE_PROVIDER=s3` | HTTPS endpoint in staging/prod; path-style + SigV4 enforced |
+| `AWS_REGION` | `aws-us-east-1` | Required when `OBJECT_STORAGE_PROVIDER=s3` | Neon regions: `aws-us-east-2`, `aws-us-east-1`, `aws-eu-central-1`, `aws-ap-southeast-1` |
+| `AWS_ACCESS_KEY_ID` | `""` | Required when `OBJECT_STORAGE_PROVIDER=s3` | Managed secret; least-privilege bucket IAM |
+| `AWS_SECRET_ACCESS_KEY` | `""` | Required when `OBJECT_STORAGE_PROVIDER=s3` | Managed secret; never log or expose |
+| `OBJECT_STORAGE_BACKEND` | `local` | `local` (legacy field) | Preserved for backwards compatibility |
+| `LOCAL_STORAGE_ROOT` | tempdir | N/A when `OBJECT_STORAGE_PROVIDER=s3` | Alias in `.env.example`: `STORAGE_LOCAL_DIR` |
 | `DOC_PARSE_CPU_LIMIT_S` | `10` | `10` | Alias in `.env.example`: `PARSER_CPU_SECONDS` |
 | `DOC_PARSE_MEMORY_LIMIT_MB` | `512` | `512` | Alias in `.env.example`: `PARSER_MEMORY_MB` |
 | `DOC_PARSE_TIMEOUT_S` | `15` | `15` | Alias in `.env.example`: `PARSER_TIMEOUT_SECONDS` |
@@ -45,8 +58,14 @@
 
 ## 2. Same-Registrable-Site Cookie & Proxy Topology (`DEC-14`)
 
-1. Serve Frontend (`https://app.example.com`) and reverse-proxy `/api/v1/*` to Backend on the **same origin** (preferred) so `__Host-session`, `__Host-csrf`, and `__Host-oidc_flow` work reliably with `SameSite=Lax` and `connect-src 'self'`.
-2. Configure `TRUSTED_PROXY_CIDRS` to match **only** your ingress/load-balancer subnets so spoofed `X-Forwarded-For` headers from arbitrary clients are ignored.
+> **Staging Vendor Picks (Approved — Not Yet Deployed):**
+> - **LLM (`DEC-02`):** Google Gemini API (AI Studio free tier, no card, hard HTTP `429` cap; configurable non-deprecated model IDs via `GEMINI_MODEL_DEFAULT` / `GEMINI_MODEL_LIGHT`).
+> - **Object Storage (`DEC-04`):** Neon Object Storage (5 GB included on Neon Free, no card, S3-compatible, private buckets, path-style addressing, SigV4 only; supported regions `aws-us-east-2`, `aws-us-east-1`, `aws-eu-central-1`, `aws-ap-southeast-1`; Backblaze B2 noted as 10 GB no-card fallback via the same S3 adapter).
+> - **Email (`DEC-05`):** Resend (3,000 emails/mo, 100/day free, no card; custom domain SPF/DKIM required for arbitrary recipient OTP delivery; Brevo noted as SMTP fallback).
+> - **Hosting (`DEC-14`):** Render Free Web Service (FastAPI API from `backend/Dockerfile`, background `workflow_jobs` runner inside API process for staging) + Render Static Site (frontend SPA) + Neon Postgres.
+
+1. Serve Frontend (`https://app.example.com`) and reverse-proxy `/api/v1/*` to Backend on the **same origin** (preferred) — or configure a same-parent-domain / `/api` rewrite rule on Render Static Site — so HTTP-only `__Host-session`, `__Host-csrf`, and `__Host-oidc_flow` cookies work reliably with `SameSite=Lax` and `connect-src 'self'`.
+2. Configure `TRUSTED_PROXY_CIDRS` to match **only** your ingress/load-balancer subnets (e.g., Render edge egress CIDRs) so spoofed `X-Forwarded-For` headers from arbitrary clients are ignored.
 3. Verify TLS termination forwards `X-Forwarded-Proto: https` and enables HSTS (`max-age=31536000; includeSubDomains` is emitted automatically by the backend in `staging`/`production`).
 
 ---
