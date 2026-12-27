@@ -101,9 +101,9 @@ export function SessionsPage() {
 
   return (
     <section className="mx-auto max-w-3xl space-y-6">
-      <div className="rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Active sessions</h1>
-        <p className="mt-2 text-sm text-slate-600">
+      <div className="paper-card rounded-2xl p-8">
+        <h1 className="text-3xl font-medium text-ink">Active sessions</h1>
+        <p className="mt-2 text-sm text-ink-muted">
           Each entry displays a non-secret public session handle. Session tokens remain strictly
           inside HttpOnly server-validated cookies.
         </p>
@@ -111,7 +111,7 @@ export function SessionsPage() {
         {errorMessage ? (
           <div
             role="alert"
-            className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+            className="mt-5 rounded-lg border border-crimson-border bg-crimson-soft px-4 py-3 text-sm text-crimson"
           >
             {errorMessage}
           </div>
@@ -120,7 +120,7 @@ export function SessionsPage() {
         {statusMessage ? (
           <div
             role="status"
-            className="mt-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+            className="mt-5 rounded-lg border border-pine-border bg-pine-soft px-4 py-3 text-sm text-pine"
           >
             {statusMessage}
           </div>
@@ -131,7 +131,7 @@ export function SessionsPage() {
             type="button"
             disabled={busy}
             onClick={() => void handleRevokeAll(true)}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-lg border border-paper-border-strong bg-paper-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-paper-linen disabled:opacity-50"
           >
             Revoke other sessions
           </button>
@@ -139,16 +139,16 @@ export function SessionsPage() {
             type="button"
             disabled={busy}
             onClick={() => void handleRevokeAll(false)}
-            className="rounded-lg bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
+            className="rounded-lg bg-crimson px-4 py-2 text-sm font-medium text-white transition-colors hover:opacity-90 disabled:opacity-50"
           >
             Sign out everywhere
           </button>
         </div>
 
         {loading ? (
-          <p className="mt-6 text-sm text-slate-600">Loading sessions…</p>
+          <p className="mt-6 text-sm text-ink-muted">Loading sessions…</p>
         ) : (
-          <ul className="mt-6 divide-y divide-slate-200">
+          <ul className="mt-6 divide-y divide-paper-border">
             {sessions.map((sess) => (
               <li
                 key={sess.session_handle_id}
@@ -156,16 +156,16 @@ export function SessionsPage() {
               >
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs text-slate-700">
+                    <span className="font-mono text-xs text-ink">
                       {sess.session_handle_id}
                     </span>
                     {sess.is_current ? (
-                      <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
+                      <span className="rounded-full border border-pine-border bg-pine-soft px-2.5 py-0.5 text-xs font-medium text-pine">
                         Current
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">
+                  <p className="mt-1 text-xs text-ink-muted">
                     {sess.user_agent_summary ?? "Unknown device"} · Last seen{" "}
                     {new Date(sess.last_seen_at).toLocaleString()}
                   </p>
@@ -174,7 +174,7 @@ export function SessionsPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => void handleRevokeOne(sess)}
-                  className="self-start rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 sm:self-center"
+                  className="self-start rounded-lg border border-paper-border-strong bg-paper-surface px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-paper-linen disabled:opacity-50 sm:self-center"
                 >
                   Revoke
                 </button>
@@ -184,15 +184,15 @@ export function SessionsPage() {
         )}
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Linked sign-in providers</h2>
-        <p className="mt-1 text-sm text-slate-600">
+      <div className="paper-card rounded-2xl p-6 sm:p-8">
+        <h2 className="text-xl font-medium text-ink">Linked sign-in providers</h2>
+        <p className="mt-1.5 text-sm text-ink-muted">
           Connected: {linkedProviders.length > 0 ? linkedProviders.join(", ") : "None"}
         </p>
         {!hasGoogle ? (
           <a
             href={`${API_BASE}/auth/google/start?intent=link`}
-            className="mt-4 inline-block rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50"
+            className="mt-4 inline-block rounded-lg border border-paper-border-strong bg-paper-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-paper-linen"
           >
             Link Google account
           </a>

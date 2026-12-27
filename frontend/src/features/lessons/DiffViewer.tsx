@@ -3,10 +3,22 @@ import { ApiError, apiRequest } from "../../services/apiClient";
 import type { DiffBlock, DiffResponse, VersionSummary } from "../../types/api";
 
 const CHANGE_BADGES: Record<DiffBlock["change_type"], { label: string; className: string }> = {
-  added: { label: "+ Added", className: "bg-green-100 text-green-900 border-green-300" },
-  removed: { label: "− Removed", className: "bg-red-100 text-red-900 border-red-300" },
-  modified: { label: "~ Modified", className: "bg-amber-100 text-amber-900 border-amber-300" },
-  equal: { label: "Unchanged", className: "bg-slate-100 text-slate-700 border-slate-300" },
+  added: {
+    label: "+ Added",
+    className: "border-pine-border bg-pine-soft text-pine",
+  },
+  removed: {
+    label: "− Removed",
+    className: "border-crimson-border bg-crimson-soft text-crimson",
+  },
+  modified: {
+    label: "~ Modified",
+    className: "border-terracotta-border bg-terracotta-soft text-terracotta",
+  },
+  equal: {
+    label: "Unchanged",
+    className: "border-paper-border bg-paper-linen text-ink-muted",
+  },
 };
 
 /**
@@ -66,18 +78,18 @@ export function DiffViewer({
   return (
     <section
       aria-label="Content change diff viewer"
-      className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+      className="paper-card rounded-2xl p-6 sm:p-8"
     >
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-paper-border pb-4">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">Change diff viewer</h2>
-          <p className="text-xs text-slate-600">
+          <h2 className="text-xl font-medium text-ink">Change diff viewer</h2>
+          <p className="mt-1 text-xs text-ink-muted">
             Side-by-side comparison using non-color text labels (+ Added, − Removed, ~ Modified).
           </p>
         </div>
 
         <div className="flex flex-wrap gap-3 text-sm">
-          <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+          <label className="flex flex-col gap-1 text-xs font-medium text-ink">
             Base
             <select
               aria-label="Diff base"
@@ -86,7 +98,7 @@ export function DiffViewer({
                 setLoading(true);
                 setBaseKey(e.target.value);
               }}
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
+              className="rounded-lg border border-paper-border-strong bg-paper-surface px-2.5 py-1.5 text-xs text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
             >
               {hasBaseline ? <option value="baseline">Baseline</option> : null}
               {versions.map((v) => (
@@ -97,7 +109,7 @@ export function DiffViewer({
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+          <label className="flex flex-col gap-1 text-xs font-medium text-ink">
             Target
             <select
               aria-label="Diff target"
@@ -106,7 +118,7 @@ export function DiffViewer({
                 setLoading(true);
                 setSelectedTargetId(e.target.value);
               }}
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
+              className="rounded-lg border border-paper-border-strong bg-paper-surface px-2.5 py-1.5 text-xs text-ink focus:border-pine focus:outline-none focus:ring-2 focus:ring-pine/15"
             >
               {versions.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -119,7 +131,7 @@ export function DiffViewer({
       </div>
 
       {diff ? (
-        <p className="mt-3 text-xs text-slate-600" role="status">
+        <p className="mt-4 text-xs text-ink-muted" role="status">
           Summary: +{diff.summary.added_blocks} added · −{diff.summary.removed_blocks} removed · ~
           {diff.summary.modified_blocks} modified
         </p>
@@ -128,14 +140,14 @@ export function DiffViewer({
       {errorMessage ? (
         <div
           role="alert"
-          className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
+          className="mt-4 rounded-lg border border-crimson-border bg-crimson-soft px-4 py-3 text-xs text-crimson"
         >
           {errorMessage}
         </div>
       ) : null}
 
       {loading ? (
-        <p className="mt-4 text-sm text-slate-600">Computing diff…</p>
+        <p className="mt-4 text-sm text-ink-muted">Computing diff…</p>
       ) : diff ? (
         <div className="mt-4 space-y-3">
           {diff.blocks.map((block, idx) => {
@@ -143,23 +155,23 @@ export function DiffViewer({
             return (
               <div
                 key={`diff-blk-${idx}`}
-                className="rounded-lg border border-slate-200 p-3"
+                className="rounded-xl border border-paper-border bg-paper-canvas/60 p-3.5"
               >
                 <span
-                  className={`inline-block rounded border px-2 py-0.5 text-xs font-semibold ${badge.className}`}
+                  className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}
                 >
                   {badge.label}
                 </span>
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded bg-slate-50 p-3 text-xs text-slate-800">
-                    <p className="mb-1 font-semibold text-slate-600">Original</p>
-                    <p className="whitespace-pre-wrap break-words">
+                <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-lg border border-paper-border bg-paper-surface p-3 text-xs text-ink">
+                    <p className="mb-1 font-semibold text-ink-muted">Original</p>
+                    <p className="whitespace-pre-wrap break-words leading-relaxed">
                       {block.base_text ?? "(none)"}
                     </p>
                   </div>
-                  <div className="rounded bg-slate-50 p-3 text-xs text-slate-800">
-                    <p className="mb-1 font-semibold text-slate-600">Personalized</p>
-                    <p className="whitespace-pre-wrap break-words">
+                  <div className="rounded-lg border border-paper-border bg-paper-surface p-3 text-xs text-ink">
+                    <p className="mb-1 font-semibold text-ink-muted">Personalized</p>
+                    <p className="whitespace-pre-wrap break-words leading-relaxed">
                       {block.target_text ?? "(removed)"}
                     </p>
                   </div>
