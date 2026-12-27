@@ -457,8 +457,8 @@ test("full mocked journey (Login -> Profile -> Mode A -> Mode B -> Diff -> Feedb
   // 4. Lesson Detail + Diff Viewer (non-color labels + XSS escaping) + axe check
   await page.getByRole("link", { name: /^lessons$/i }).click();
   await page.getByRole("link", { name: "Binary Search" }).click();
-  await expect(page.getByText("+ Added")).toBeVisible();
-  await expect(page.getByText("~ Modified")).toBeVisible();
+  await expect(page.getByText("+ Added", { exact: true })).toBeVisible();
+  await expect(page.getByText("~ Modified", { exact: true })).toBeVisible();
   await assertNoSeriousA11yViolations(page, "Lesson Detail + Diff Viewer");
 
   // 5. Feedback submit + Accept recommendation
