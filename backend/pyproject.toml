@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Backend API and multi-agent AI orchestration for the Multi-Agent AI Content Personalization Engine."
 requires-python = ">=3.11"
 dependencies = [
-    "fastapi==0.168.4",
+    "fastapi==0.170.1",
     "uvicorn==0.58.0",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
@@ -19,7 +19,7 @@ dependencies = [
     "python-docx==1.2.0",
     "python-multipart==0.0.37",
     "httpx==0.29.0",
-    "boto3==1.45.8",
+    "boto3==1.45.9",
 ]
 
 [project.optional-dependencies]
